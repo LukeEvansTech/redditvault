@@ -9,6 +9,7 @@ from fieldkit.db import DB
 from webapp.sync import (
     RedditAPIError,
     RedditSyncService,
+    sync_running,
     sync_user_items,
     unsave_user_item,
 )
@@ -39,11 +40,27 @@ def test_sync_user_items_user_not_found(app):
     assert result["error"] == "User not found"
 
 
-def test_sync_user_items_already_running(app, db, user):
+def test_sync_user_items_stale_flag_does_not_block(app, db, user):
     user.sync_in_progress = True
     db.session.commit()
-    result = sync_user_items(user.id)
-    assert result["error"] == "Sync already in progress"
+    empty = {"data": {"children": [], "after": None}}
+    with _fake_reddit(app, [empty]):
+        assert sync_user_items(user.id)["status"] == "success"
+    db.session.refresh(user)
+    assert user.sync_in_progress is False
+
+
+def test_sync_start_failure_clears_flag(app, db, user):
+    with patch("webapp.sync.runs.start", side_effect=RuntimeError("disk full")):
+        assert sync_user_items(user.id)["error"] == "disk full"
+    db.session.refresh(user)
+    assert user.sync_in_progress is False
+
+
+def test_sync_running_follows_the_lock(app):
+    assert sync_running() is False
+    with runs.only(_ledger(app)):
+        assert sync_running() is True
 
 
 def _ledger(app):

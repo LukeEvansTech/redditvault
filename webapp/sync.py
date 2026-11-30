@@ -198,6 +198,14 @@ class RedditSyncService:
         return True
 
 
+def sync_running() -> bool:
+    """True when another sync is alive. The file lock is the truth: the persisted
+    ``sync_in_progress`` flag survives a dead worker, so it is never trusted on its own.
+    """
+    with runs.only(open_ledger()) as mine:
+        return not mine
+
+
 def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     """
     Sync saved items for a user. Can be called directly or queued via RQ.
@@ -214,30 +222,29 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     if not user:
         return {"error": "User not found"}
 
-    if user.sync_in_progress:
-        return {"error": "Sync already in progress"}
-
     ledger = open_ledger()
     with runs.only(ledger) as mine:
         if not mine:
             return {"error": "Sync already in progress"}
+        # Holding the lock means no sync is alive, so a true flag is stale: _run_sync resets it.
         return _run_sync(ledger, user, full_sync)
 
 
 def _run_sync(ledger, user: User, full_sync: bool) -> dict:
     """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
-    user.sync_in_progress = True
-    db.session.commit()
-    run_id = runs.start(ledger, "manual")
+    run_id = None
 
     def failed(message: str) -> dict:
-        user.sync_in_progress = False
-        db.session.commit()
-        runs.source(ledger, run_id, "reddit", error=message)
-        runs.finish(ledger, run_id, error=message)
+        if run_id is not None:
+            runs.source(ledger, run_id, "reddit", error=message)
+            runs.finish(ledger, run_id, error=message)
         return {"error": message}
 
     try:
+        user.sync_in_progress = True
+        db.session.commit()
+        run_id = runs.start(ledger, "manual")
+
         # Check if token needs refresh
         if user.is_token_expired():
             from .auth import refresh_access_token
@@ -262,6 +269,12 @@ def _run_sync(ledger, user: User, full_sync: bool) -> dict:
     except Exception as e:  # pylint: disable=broad-exception-caught
         current_app.logger.error(f"Sync error for user {user.id}: {e}")
         return failed(str(e))
+
+    finally:
+        # Always clear the flag, even when a ledger write above raised.
+        db.session.rollback()
+        user.sync_in_progress = False
+        db.session.commit()
 
 
 def unsave_user_item(user_id: int, item_id: str) -> dict:

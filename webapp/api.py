@@ -71,12 +71,13 @@ def stats():
 @api_auth_required
 def trigger_sync():
     """Trigger a sync of saved items."""
-    if g.api_user.sync_in_progress:
+    from .sync import sync_running, sync_user_items
+
+    if sync_running():
         return jsonify({"error": "Sync already in progress"}), 409
 
     full_sync = request.json.get("full", False) if request.json else False
 
-    from .sync import sync_user_items
     result = sync_user_items(g.api_user.id, full_sync)
 
     return jsonify(result)
