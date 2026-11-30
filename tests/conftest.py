@@ -5,7 +5,6 @@
 from datetime import datetime, timedelta
 
 import pytest
-
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 from webapp.extensions import db as _db

@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 
 from fieldkit import runs
 from fieldkit.db import DB
-
 from webapp.sync import (
     RedditAPIError,
     RedditSyncService,
