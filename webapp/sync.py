@@ -1,17 +1,20 @@
 """Reddit saved items sync service."""
 
 import time
-import requests
 from datetime import datetime
+
+import requests
+from fieldkit import runs
 from flask import current_app
-from .extensions import db
-from .models import User, SavedItem
+
 from .categories import categorize_subreddit
+from .extensions import db
+from .ledger import open_ledger
+from .models import SavedItem, User
 
 
 class RedditAPIError(Exception):
     """Custom exception for Reddit API errors."""
-    pass
 
 
 class RedditSyncService:
@@ -28,35 +31,48 @@ class RedditSyncService:
         }
         self.rate_limit_remaining = 60
         self.rate_limit_reset = 0
+        self.read = 0  # items seen on Reddit, new or already stored
 
     def _check_rate_limit(self, response):
         """Update rate limit tracking from response headers."""
-        self.rate_limit_remaining = int(float(response.headers.get("x-ratelimit-remaining", 60)))
+        self.rate_limit_remaining = int(
+            float(response.headers.get("x-ratelimit-remaining", 60))
+        )
         self.rate_limit_reset = float(response.headers.get("x-ratelimit-reset", 0))
 
         if self.rate_limit_remaining < 5:
             sleep_time = max(self.rate_limit_reset, 1)
             time.sleep(sleep_time)
 
-    def _make_request(self, endpoint: str, params: dict = None, method: str = "GET", data: dict = None) -> dict:
+    def _make_request(
+        self,
+        endpoint: str,
+        params: dict | None = None,
+        method: str = "GET",
+        data: dict | None = None,
+    ) -> dict:
         """Make rate-limited request to Reddit API."""
         url = f"{self.BASE_URL}{endpoint}"
 
         if method == "POST":
             response = requests.post(url, headers=self.headers, data=data, timeout=30)
         else:
-            response = requests.get(url, headers=self.headers, params=params, timeout=30)
+            response = requests.get(
+                url, headers=self.headers, params=params, timeout=30
+            )
 
         self._check_rate_limit(response)
 
         if response.status_code == 401:
             raise RedditAPIError("Token expired")
-        elif response.status_code == 403:
-            raise RedditAPIError("Insufficient permissions. Please log out and log back in to re-authorize.")
-        elif response.status_code == 429:
+        if response.status_code == 403:
+            raise RedditAPIError(
+                "Insufficient permissions. Please log out and log back in to re-authorize."
+            )
+        if response.status_code == 429:
             time.sleep(60)
             return self._make_request(endpoint, params, method, data)
-        elif response.status_code not in (200, 202):
+        if response.status_code not in (200, 202):
             raise RedditAPIError(f"API error: {response.status_code}")
 
         # Some endpoints return empty response
@@ -93,10 +109,10 @@ class RedditSyncService:
             for item_data in items:
                 kind = item_data["kind"]  # t3 = post, t1 = comment
                 item = item_data["data"]
+                self.read += 1
 
                 existing = SavedItem.query.filter_by(
-                    user_id=self.user.id,
-                    reddit_id=item["id"]
+                    user_id=self.user.id, reddit_id=item["id"]
                 ).first()
 
                 if existing:
@@ -143,7 +159,11 @@ class RedditSyncService:
             selftext = item.get("selftext") or ""
             saved_item.selftext = selftext[:2000] if selftext else None
             saved_item.is_self = item.get("is_self")
-            saved_item.num_comments = int(float(item.get("num_comments") or 0)) if item.get("num_comments") is not None else None
+            saved_item.num_comments = (
+                int(float(item.get("num_comments") or 0))
+                if item.get("num_comments") is not None
+                else None
+            )
         else:
             body = item.get("body") or ""
             saved_item.body = body[:2000] if body else None
@@ -178,6 +198,14 @@ class RedditSyncService:
         return True
 
 
+def sync_running() -> bool:
+    """True when another sync is alive. The file lock is the truth: the persisted
+    ``sync_in_progress`` flag survives a dead worker, so it is never trusted on its own.
+    """
+    with runs.only(open_ledger()) as mine:
+        return not mine
+
+
 def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     """
     Sync saved items for a user. Can be called directly or queued via RQ.
@@ -189,30 +217,45 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     Returns:
         Dict with status and counts
     """
-    from flask import current_app
-
     user = User.query.get(user_id)
 
     if not user:
         return {"error": "User not found"}
 
-    if user.sync_in_progress:
-        return {"error": "Sync already in progress"}
+    ledger = open_ledger()
+    with runs.only(ledger) as mine:
+        if not mine:
+            return {"error": "Sync already in progress"}
+        # Holding the lock means no sync is alive, so a true flag is stale: _run_sync resets it.
+        return _run_sync(ledger, user, full_sync)
 
-    user.sync_in_progress = True
-    db.session.commit()
+
+def _run_sync(ledger, user: User, full_sync: bool) -> dict:
+    """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
+    run_id = None
+
+    def failed(message: str) -> dict:
+        if run_id is not None:
+            runs.source(ledger, run_id, "reddit", error=message)
+            runs.finish(ledger, run_id, error=message)
+        return {"error": message}
 
     try:
+        user.sync_in_progress = True
+        db.session.commit()
+        run_id = runs.start(ledger, "manual")
+
         # Check if token needs refresh
         if user.is_token_expired():
             from .auth import refresh_access_token
+
             if not refresh_access_token(user):
-                user.sync_in_progress = False
-                db.session.commit()
-                return {"error": "Token refresh failed"}
+                return failed("Token refresh failed")
 
         sync_service = RedditSyncService(user, current_app.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
+        runs.source(ledger, run_id, "reddit", count=sync_service.read)
+        runs.finish(ledger, run_id)
 
         return {
             "status": "success",
@@ -221,15 +264,17 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
         }
 
     except RedditAPIError as e:
-        user.sync_in_progress = False
-        db.session.commit()
-        return {"error": str(e)}
+        return failed(str(e))
 
-    except Exception as e:
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        current_app.logger.error(f"Sync error for user {user.id}: {e}")
+        return failed(str(e))
+
+    finally:
+        # Always clear the flag, even when a ledger write above raised.
+        db.session.rollback()
         user.sync_in_progress = False
         db.session.commit()
-        current_app.logger.error(f"Sync error for user {user_id}: {e}")
-        return {"error": str(e)}
 
 
 def unsave_user_item(user_id: int, item_id: str) -> dict:
@@ -243,8 +288,6 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
     Returns:
         Dict with status
     """
-    from flask import current_app
-
     user = User.query.get(user_id)
 
     if not user:
@@ -259,6 +302,7 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
         # Check if token needs refresh
         if user.is_token_expired():
             from .auth import refresh_access_token
+
             if not refresh_access_token(user):
                 return {"error": "Token refresh failed"}
 
@@ -275,6 +319,8 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
     except RedditAPIError as e:
         return {"error": str(e)}
 
-    except Exception as e:
-        current_app.logger.error(f"Unsave error for user {user_id}, item {item_id}: {e}")
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        current_app.logger.error(
+            f"Unsave error for user {user_id}, item {item_id}: {e}"
+        )
         return {"error": str(e)}

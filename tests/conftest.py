@@ -1,11 +1,14 @@
 """Shared test fixtures."""
 
-import pytest
+# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+
 from datetime import datetime, timedelta
+
+import pytest
+from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 from webapp.extensions import db as _db
-from webapp.models import User, SavedItem, ApiKey
-from webapp.api_auth import generate_api_key
+from webapp.models import ApiKey, SavedItem, User
 
 
 class TestConfig:
@@ -22,8 +25,9 @@ class TestConfig:
 
 
 @pytest.fixture
-def app():
+def app(tmp_path):
     app = create_app(TestConfig)
+    app.config["LEDGER_DB"] = tmp_path / "ledger.db"
     with app.app_context():
         _db.create_all()
         yield app
