@@ -1,9 +1,18 @@
 """Tests for sync service."""
 
-from unittest.mock import patch, MagicMock
+# pylint: disable=protected-access,redefined-outer-name  # tests call internals; pytest fixtures
+
+from unittest.mock import MagicMock, patch
+
 from fieldkit import runs
 from fieldkit.db import DB
-from webapp.sync import RedditSyncService, RedditAPIError, sync_user_items, unsave_user_item
+
+from webapp.sync import (
+    RedditAPIError,
+    RedditSyncService,
+    sync_user_items,
+    unsave_user_item,
+)
 
 
 def test_reddit_api_error():
@@ -48,10 +57,19 @@ def _fake_reddit(app, pages):
 
 
 def _post(i):
-    return {"kind": "t3", "data": {
-        "id": f"p{i}", "name": f"t3_p{i}", "subreddit": "homelab", "author": "a",
-        "permalink": f"/r/homelab/p{i}", "score": 1, "created_utc": 1700000000, "title": "t",
-    }}
+    return {
+        "kind": "t3",
+        "data": {
+            "id": f"p{i}",
+            "name": f"t3_p{i}",
+            "subreddit": "homelab",
+            "author": "a",
+            "permalink": f"/r/homelab/p{i}",
+            "score": 1,
+            "created_utc": 1700000000,
+            "title": "t",
+        },
+    }
 
 
 def test_sync_lock_held_elsewhere(app, user):

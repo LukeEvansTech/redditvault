@@ -1,11 +1,15 @@
 """Shared test fixtures."""
 
-import pytest
+# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+
 from datetime import datetime, timedelta
+
+import pytest
+
+from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 from webapp.extensions import db as _db
-from webapp.models import User, SavedItem, ApiKey
-from webapp.api_auth import generate_api_key
+from webapp.models import ApiKey, SavedItem, User
 
 
 class TestConfig:

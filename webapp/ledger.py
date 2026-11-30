@@ -1,8 +1,8 @@
 """The run ledger: fieldkit's run tables, in the same SQLite file as the app's own tables."""
 
-from flask import current_app
 from fieldkit import runs
 from fieldkit.db import DB
+from flask import current_app
 
 from .extensions import db
 
