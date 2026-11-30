@@ -1,6 +1,8 @@
 """Tests for sync service."""
 
 from unittest.mock import patch, MagicMock
+from fieldkit import runs
+from fieldkit.db import DB
 from webapp.sync import RedditSyncService, RedditAPIError, sync_user_items, unsave_user_item
 
 
@@ -34,6 +36,60 @@ def test_sync_user_items_already_running(app, db, user):
     db.session.commit()
     result = sync_user_items(user.id)
     assert result["error"] == "Sync already in progress"
+
+
+def _ledger(app):
+    return DB(app.config["LEDGER_DB"], runs.SCHEMA)
+
+
+def _fake_reddit(app, pages):
+    """Stand in for Reddit: each call to the API returns the next page."""
+    return patch.object(RedditSyncService, "_make_request", side_effect=pages)
+
+
+def _post(i):
+    return {"kind": "t3", "data": {
+        "id": f"p{i}", "name": f"t3_p{i}", "subreddit": "homelab", "author": "a",
+        "permalink": f"/r/homelab/p{i}", "score": 1, "created_utc": 1700000000, "title": "t",
+    }}
+
+
+def test_sync_lock_held_elsewhere(app, user):
+    with runs.only(_ledger(app)) as mine:
+        assert mine
+        result = sync_user_items(user.id)
+    assert result["error"] == "Sync already in progress"
+    assert _ledger(app).all("SELECT * FROM runs") == []
+
+
+def test_sync_records_run(app, user):
+    page = {"data": {"children": [_post(1), _post(2)], "after": None}}
+    with _fake_reddit(app, [page]):
+        assert sync_user_items(user.id)["new_items"] == 2
+    ledger = _ledger(app)
+    run = ledger.one("SELECT * FROM runs")
+    assert (run["status"], run["listings"]) == ("success", 2)
+    assert ledger.one("SELECT * FROM run_sources")["name"] == "reddit"
+    assert runs.last_success(ledger) > 0
+
+
+def test_sync_failure_recorded(app, user):
+    with _fake_reddit(app, [RedditAPIError("Token expired")]):
+        assert sync_user_items(user.id)["error"] == "Token expired"
+    ledger = _ledger(app)
+    run = ledger.one("SELECT * FROM runs")
+    assert (run["status"], run["listings"]) == ("failed", 0)
+    assert ledger.one("SELECT * FROM run_sources")["error"] == "Token expired"
+    assert runs.last_success(ledger) == 0
+
+
+def test_sync_reading_nothing_is_not_a_success(app, user):
+    empty = {"data": {"children": [], "after": None}}
+    with _fake_reddit(app, [empty]):
+        assert sync_user_items(user.id)["status"] == "success"
+    ledger = _ledger(app)
+    assert ledger.one("SELECT status, listings FROM runs")["listings"] == 0
+    assert runs.last_success(ledger) == 0
 
 
 def test_unsave_user_item_user_not_found(app):

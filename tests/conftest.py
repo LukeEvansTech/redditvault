@@ -22,8 +22,9 @@ class TestConfig:
 
 
 @pytest.fixture
-def app():
+def app(tmp_path):
     app = create_app(TestConfig)
+    app.config["LEDGER_DB"] = tmp_path / "ledger.db"
     with app.app_context():
         _db.create_all()
         yield app

@@ -4,7 +4,9 @@ import time
 import requests
 from datetime import datetime
 from flask import current_app
+from fieldkit import runs
 from .extensions import db
+from .ledger import open_ledger
 from .models import User, SavedItem
 from .categories import categorize_subreddit
 
@@ -28,6 +30,7 @@ class RedditSyncService:
         }
         self.rate_limit_remaining = 60
         self.rate_limit_reset = 0
+        self.read = 0  # items seen on Reddit, new or already stored
 
     def _check_rate_limit(self, response):
         """Update rate limit tracking from response headers."""
@@ -93,6 +96,7 @@ class RedditSyncService:
             for item_data in items:
                 kind = item_data["kind"]  # t3 = post, t1 = comment
                 item = item_data["data"]
+                self.read += 1
 
                 existing = SavedItem.query.filter_by(
                     user_id=self.user.id,
@@ -199,20 +203,37 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     if user.sync_in_progress:
         return {"error": "Sync already in progress"}
 
+    ledger = open_ledger()
+    with runs.only(ledger) as mine:
+        if not mine:
+            return {"error": "Sync already in progress"}
+        return _run_sync(ledger, user, full_sync)
+
+
+def _run_sync(ledger, user: User, full_sync: bool) -> dict:
+    """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
     user.sync_in_progress = True
     db.session.commit()
+    run_id = runs.start(ledger, "manual")
+
+    def failed(message: str) -> dict:
+        user.sync_in_progress = False
+        db.session.commit()
+        runs.source(ledger, run_id, "reddit", error=message)
+        runs.finish(ledger, run_id, error=message)
+        return {"error": message}
 
     try:
         # Check if token needs refresh
         if user.is_token_expired():
             from .auth import refresh_access_token
             if not refresh_access_token(user):
-                user.sync_in_progress = False
-                db.session.commit()
-                return {"error": "Token refresh failed"}
+                return failed("Token refresh failed")
 
         sync_service = RedditSyncService(user, current_app.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
+        runs.source(ledger, run_id, "reddit", count=sync_service.read)
+        runs.finish(ledger, run_id)
 
         return {
             "status": "success",
@@ -221,15 +242,11 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
         }
 
     except RedditAPIError as e:
-        user.sync_in_progress = False
-        db.session.commit()
-        return {"error": str(e)}
+        return failed(str(e))
 
     except Exception as e:
-        user.sync_in_progress = False
-        db.session.commit()
-        current_app.logger.error(f"Sync error for user {user_id}: {e}")
-        return {"error": str(e)}
+        current_app.logger.error(f"Sync error for user {user.id}: {e}")
+        return failed(str(e))
 
 
 def unsave_user_item(user_id: int, item_id: str) -> dict:

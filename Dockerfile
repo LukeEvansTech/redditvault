@@ -4,7 +4,12 @@ WORKDIR /app
 
 # Install dependencies
 COPY webapp/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# git: pip installs fieldkit from its tag.
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && pip install --no-cache-dir -r requirements.txt \
+    && apt-get purge -y git && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy application as a package
 COPY webapp/ webapp/
