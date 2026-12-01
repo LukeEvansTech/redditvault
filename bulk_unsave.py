@@ -20,7 +20,7 @@ def extract_urls_from_markdown(filepath: str) -> list[str]:
     urls = []
     in_code_block = False
 
-    with open(filepath, "r") as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
 
