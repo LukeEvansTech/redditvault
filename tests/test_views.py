@@ -200,7 +200,7 @@ def test_every_browser_mutation_checks_the_origin(
 
 def test_review_from_the_same_origin_or_no_origin_works(client, user, saved_item):
     same = client.post(
-        f"/item/{saved_item.reddit_id}/review", headers={"Origin": "http://testserver"}
+        f"/item/{saved_item.reddit_id}/review", headers={"Origin": "http://localhost"}
     )
     assert same.status_code == 303
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
@@ -250,3 +250,10 @@ def test_unsaving_the_only_item_on_the_last_page_lands_on_a_page_with_items(
     landed = client.get(resp.headers["location"])
     assert landed.text.count('class="entry') == 20
     assert "Nothing saved here" not in landed.text
+
+
+def test_category_link_keeps_the_archived_toggle(client, saved_item):
+    # The search page has no category chips, so the link under test is the item's own.
+    cat = "/category/Self-Hosting%20%26%20Homelab"
+    assert f'href="{cat}?archived=1"' in client.get("/search?q=Test&archived=1").text
+    assert f'href="{cat}"' in client.get("/search?q=Test").text

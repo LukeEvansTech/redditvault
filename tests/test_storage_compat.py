@@ -313,7 +313,7 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
             {"DATABASE_URI": f"sqlite:///{path}", "SECRET_KEY": "x", "TESTING": True},
         )
     )
-    client = TestClient(app, follow_redirects=False)
+    client = TestClient(app, base_url="http://localhost", follow_redirects=False)
     user = store.get_user(1)
     assert (user.username, user.sync_in_progress, user.is_token_expired()) == (
         "luke",

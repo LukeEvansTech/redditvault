@@ -40,7 +40,7 @@ def app(config):
 @pytest.fixture
 def client(app):
     # The gateway signs the person in, so a request carries no credentials of its own.
-    return TestClient(app, follow_redirects=False)
+    return TestClient(app, base_url="http://localhost", follow_redirects=False)
 
 
 @pytest.fixture

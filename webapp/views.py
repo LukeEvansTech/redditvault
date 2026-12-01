@@ -11,11 +11,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import store
-from .api_auth import generate_api_key, same_origin
+from .api_auth import browser_guard, generate_api_key
 from .auth import flash
 from .sync import sync_running, sync_user_items, unsave_user_item
 
-router = APIRouter(dependencies=[Depends(same_origin)])
+router = APIRouter(dependencies=[Depends(browser_guard)])
 PER_PAGE = 20
 
 

@@ -12,6 +12,9 @@ class Config:  # pylint: disable=too-few-public-methods
     # Database
     DATABASE_URI = os.environ.get("DATABASE_URL") or "sqlite:///reddit_saved.db"
 
+    # Hosts the pages answer to, comma-separated; empty means localhost and the redirect host
+    ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "")
+
     # Reddit OAuth
     REDDIT_CLIENT_ID = os.environ.get("REDDIT_CLIENT_ID")
     REDDIT_CLIENT_SECRET = os.environ.get("REDDIT_CLIENT_SECRET")

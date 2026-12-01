@@ -20,6 +20,13 @@ gateway, or on localhost. The Docker examples below publish the port on
 127.0.0.1 only; do not change that to a public address, because anyone who can
 reach the port can read your saved items and create API keys.
 
+The pages and the key routes also refuse any `Host` header that is not an
+allowed host, which stops a hostile name that resolves to your machine from
+reading the vault. By default the allowed hosts are `localhost`, `127.0.0.1`,
+`[::1]` and the host of `REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a
+comma-separated list of host names (no ports) to replace that list. `/health`,
+`/metrics` and the API-key routes accept any host.
+
 ## Quick Start
 
 ### Prerequisites

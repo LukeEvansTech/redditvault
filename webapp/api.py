@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from . import store
-from .api_auth import ApiError, api_user, generate_api_key, same_origin
+from .api_auth import ApiError, api_user, browser_guard, generate_api_key
 
 router = APIRouter()
 
@@ -80,7 +80,7 @@ def _owner() -> store.User:
     return user
 
 
-@router.post("/api/keys", dependencies=[Depends(same_origin)])
+@router.post("/api/keys", dependencies=[Depends(browser_guard)])
 def create_api_key(body: dict | None = Body(None)):
     """Create a new API key."""
     user = _owner()
@@ -99,7 +99,7 @@ def create_api_key(body: dict | None = Body(None)):
     }
 
 
-@router.get("/api/keys")
+@router.get("/api/keys", dependencies=[Depends(browser_guard)])
 def list_api_keys():
     """List the account's API keys (masked)."""
     return [
@@ -114,7 +114,7 @@ def list_api_keys():
     ]
 
 
-@router.delete("/api/keys/{key_id}", dependencies=[Depends(same_origin)])
+@router.delete("/api/keys/{key_id}", dependencies=[Depends(browser_guard)])
 def revoke_api_key(key_id: int):
     """Revoke an API key."""
     if not store.revoke_api_key(_owner().id, key_id):
