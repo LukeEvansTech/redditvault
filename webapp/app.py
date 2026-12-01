@@ -3,13 +3,16 @@
 
 import os
 
-from flask import Flask
+from fieldkit import metrics, runs
+from flask import Flask, jsonify
 from .config import Config
 from .extensions import db, login_manager
 from .models import User
 from .auth import auth_bp
 from .views import views_bp
 from .api import api_bp
+from .ledger import open_ledger
+from .models import SavedItem
 
 
 def create_app(config_class=Config):
@@ -29,6 +32,20 @@ def create_app(config_class=Config):
     app.register_blueprint(auth_bp)
     app.register_blueprint(views_bp)
     app.register_blueprint(api_bp)
+
+    # No @login_required here: a Prometheus scraper and a kubelet probe have no session.
+    @app.get("/health")
+    def health():
+        return jsonify(metrics.health(os.environ.get("APP_VERSION", "dev")))
+
+    @app.get("/metrics")
+    def prometheus_metrics():
+        gauges = {
+            "saved_items": SavedItem.query.count(),
+            "unreviewed": SavedItem.query.filter_by(reviewed=False).count(),
+        }
+        body = metrics.render("redditvault", runs.last_success(open_ledger()), gauges)
+        return body, 200, {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"}
 
     # Create database tables (handled gracefully for multi-worker setup)
     with app.app_context():
