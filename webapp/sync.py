@@ -147,12 +147,14 @@ class RedditSyncService:
         Returns:
             True if successful
         """
+        # Its own patience: one item's rate-limit waits must not use up the next item's.
+        patience = reddit.Patience(self.cfg)
         try:
-            reddit.unsave(self.cfg, self._token, fullname, self.patience)
+            reddit.unsave(self.cfg, self._token, fullname, patience)
         except reddit.Unauthorized:
             if not self._refresh():
                 raise
-            reddit.unsave(self.cfg, self._token, fullname, self.patience)
+            reddit.unsave(self.cfg, self._token, fullname, patience)
         return True
 
 
