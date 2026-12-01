@@ -11,8 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import store
-from .api_auth import browser_guard, generate_api_key
 from .auth import flash
+from .guard import browser_guard
 from .sync import start_sync, sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(browser_guard)])
@@ -205,45 +205,3 @@ def sync(request: Request):
     else:
         flash(request, "A sync is already running.", "info")
     return RedirectResponse("/", status_code=303)
-
-
-@router.get("/settings/api-keys", response_class=HTMLResponse)
-def api_keys_page(request: Request):
-    """The API keys the sync job and scripts use."""
-    user = store.find_user()
-    if user is None:
-        return RedirectResponse("/", status_code=302)
-    return render(
-        request,
-        "api_keys.html",
-        "keys",
-        keys=store.list_api_keys(user.id),
-        new_key=None,
-    )
-
-
-@router.post("/settings/api-keys", response_class=HTMLResponse)
-def create_key(request: Request, name: str = Form("")):
-    """Make a key and show it once on the page that answers."""
-    user = _owner()
-    if not name.strip():
-        flash(request, "Give the key a name.", "error")
-        return RedirectResponse("/settings/api-keys", status_code=303)
-    raw_key, key_hash = generate_api_key()
-    store.create_api_key(user.id, key_hash, name.strip())
-    return render(
-        request,
-        "api_keys.html",
-        "keys",
-        keys=store.list_api_keys(user.id),
-        new_key=raw_key,
-    )
-
-
-@router.post("/settings/api-keys/{key_id}/revoke")
-def revoke_key(request: Request, key_id: int):
-    """Revoke a key."""
-    if not store.revoke_api_key(_owner().id, key_id):
-        raise HTTPException(404)
-    flash(request, "Key revoked.", "ok")
-    return RedirectResponse("/settings/api-keys", status_code=303)

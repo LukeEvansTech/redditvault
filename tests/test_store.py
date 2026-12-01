@@ -68,9 +68,3 @@ def test_saved_item_unique_constraint(app, user):
     store.insert_item(**fields)
     with pytest.raises(sqlite3.IntegrityError):
         store.insert_item(**fields)
-
-
-def test_api_key_creation(app, user):
-    key = store.create_api_key(user.id, "abc123hash", "my-key")
-    assert key.is_active is True
-    assert key.last_used_at is None

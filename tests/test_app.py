@@ -14,11 +14,8 @@ def test_create_app(config):
 
 
 def test_the_routes_the_cluster_and_reddit_depend_on_exist(client):
-    """The CronJob posts /api/sync, Reddit redirects to /auth/callback, kubelet reads /health:
-    each answers as its own route, not with a 404."""
-    assert (
-        client.post("/api/sync", json={}).status_code == 401
-    )  # there, and wants its key
+    """Reddit redirects to /auth/callback, kubelet reads /health: each answers as its own
+    route, not with a 404."""
     assert client.get("/auth/callback").status_code == 302
     assert client.get("/health").status_code == 200
 
@@ -39,11 +36,6 @@ def test_health_and_metrics_need_no_login(client):
     metrics = client.get("/metrics")
     assert metrics.status_code == 200
     assert "redditvault_last_success_timestamp_seconds 0\n" in metrics.text
-
-
-def test_api_routes_still_need_a_key(client):
-    """/health and /metrics are open; the JSON API is not."""
-    assert client.get("/api/stats").status_code == 401
 
 
 def test_metrics_gauges_and_last_success(app, saved_item, client):

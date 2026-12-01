@@ -538,30 +538,6 @@ def search_items(
     return total, [_read(r) for r in rows]
 
 
-def user_stats(user_id: int) -> dict:
-    """The counts behind ``/api/stats``."""
-    db = get_db()
-    counts = db.one(
-        "SELECT count(*) AS total, coalesce(sum(reviewed = 1), 0) AS reviewed "
-        "FROM saved_items WHERE user_id = ?",
-        user_id,
-    )
-    by_type = db.all(
-        "SELECT item_type, count(id) AS n FROM saved_items WHERE user_id = ? GROUP BY item_type",
-        user_id,
-    )
-    categories = db.one(
-        "SELECT count(*) AS n FROM (SELECT DISTINCT category FROM saved_items WHERE user_id = ?)",
-        user_id,
-    )["n"]
-    return {
-        "total": counts["total"],
-        "reviewed": counts["reviewed"],
-        "by_type": {r["item_type"]: r["n"] for r in by_type},
-        "categories": categories,
-    }
-
-
 def item_counts() -> dict:
     """The gauges on ``/metrics``, across every user."""
     row = get_db().one(
@@ -569,56 +545,3 @@ def item_counts() -> dict:
         "FROM saved_items"
     )
     return dict(row)
-
-
-# API keys
-
-
-def create_api_key(user_id: int, key_hash: str, name: str) -> Record:
-    """Store the hash of a new key."""
-    db = get_db()
-    key_id = db.run(
-        "INSERT INTO api_keys (user_id, key_hash, name, created_at, is_active) "
-        "VALUES (?, ?, ?, ?, 1)",
-        user_id,
-        key_hash,
-        name,
-        _stamp(datetime.utcnow()),
-    )
-    return _read(db.one("SELECT * FROM api_keys WHERE id = ?", key_id))
-
-
-def list_api_keys(user_id: int) -> list[Record]:
-    """A user's keys, newest first."""
-    rows = get_db().all(
-        "SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC", user_id
-    )
-    return [_read(r) for r in rows]
-
-
-def user_for_key(key_hash: str) -> User | None:
-    """The owner of an active key, marking the key used; None for an unknown or revoked one."""
-    db = get_db()
-    key = db.one(
-        "SELECT * FROM api_keys WHERE key_hash = ? AND is_active = 1", key_hash
-    )
-    if key is None:
-        return None
-    db.run(
-        "UPDATE api_keys SET last_used_at = ? WHERE id = ?",
-        _stamp(datetime.utcnow()),
-        key["id"],
-    )
-    return get_user(key["user_id"])
-
-
-def revoke_api_key(user_id: int, key_id: int) -> bool:
-    """Deactivate a key; False when the user has no such key."""
-    db = get_db()
-    if (
-        db.one("SELECT id FROM api_keys WHERE id = ? AND user_id = ?", key_id, user_id)
-        is None
-    ):
-        return False
-    db.run("UPDATE api_keys SET is_active = 0 WHERE id = ?", key_id)
-    return True

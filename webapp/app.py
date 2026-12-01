@@ -7,14 +7,13 @@ import os
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fieldkit import design, metrics, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import api, auth, runtime, store, sync, views
-from .api_auth import ApiError
+from . import auth, runtime, store, sync, views
 from .config import Config
 from .ledger import open_ledger
 from .store import item_counts, open_db
@@ -84,13 +83,8 @@ def create_app(config_class=Config) -> VaultApp:
     )
     design.mount(app)
 
-    @app.exception_handler(ApiError)
-    def api_error(_request: Request, exc: ApiError):
-        return JSONResponse({"error": exc.message}, status_code=exc.status)
-
     app.include_router(auth.router)
     app.include_router(views.router)
-    app.include_router(api.router)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     @app.get("/health")
