@@ -13,6 +13,13 @@ light and dark.
 - **Search** - Find anything across all your saves
 - **Shared design** - The same look as the other apps, with no CDN
 
+## Access
+
+The app has no sign-in of its own. Reach it only through an authenticating
+gateway, or on localhost. The Docker examples below publish the port on
+127.0.0.1 only; do not change that to a public address, because anyone who can
+reach the port can read your saved items and create API keys.
+
 ## Quick Start
 
 ### Prerequisites
@@ -27,7 +34,7 @@ light and dark.
 
 ```bash
 docker run -d \
-  -p 5050:5000 \
+  -p 127.0.0.1:5050:5000 \
   -v redditvault-data:/data \
   -e REDDIT_CLIENT_ID=your_client_id \
   -e REDDIT_CLIENT_SECRET=your_client_secret \
@@ -43,7 +50,7 @@ services:
   redditvault:
     image: ghcr.io/lukeevantech/redditvault:latest
     ports:
-      - "5050:5000"
+      - "127.0.0.1:5050:5000"
     volumes:
       - ./data:/data
     environment:

@@ -53,3 +53,25 @@ def test_callback_connects_the_account(client, reddit_server):
     assert "Connected u/luke." in page
     assert re.search(r"u/luke · synced never", page)
     assert "Connected u/luke." not in client.get("/").text  # a notice shows once
+
+
+def test_reconnecting_as_another_account_is_refused(client, user, reddit_server):
+    """The vault belongs to the first account: a second one must not be stored."""
+    token = {
+        "access_token": "b-token",
+        "refresh_token": "b-refresh",
+        "expires_in": 3600,
+    }
+    reddit_server.on("POST /api/v1/access_token", (200, {}, token))
+    reddit_server.on("GET /api/v1/me", (200, {}, {"id": "other", "name": "bob"}))
+    resp = client.get(f"/auth/callback?state={_state(client)}&code=abc")
+    assert resp.status_code == 302
+    assert len(store.get_db().all("SELECT id FROM users")) == 1
+    kept = store.get_user(user.id)
+    assert (kept.access_token, kept.refresh_token) == (
+        "fake-access-token",
+        "fake-refresh-token",
+    )
+    page = client.get("/").text
+    assert "This vault is connected to u/testuser" in page
+    assert "Connected u/bob" not in page

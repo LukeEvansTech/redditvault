@@ -54,6 +54,17 @@ def callback(request: Request):
         flash(request, "Failed to get user info from Reddit.", "error")
         return RedirectResponse("/", status_code=302)
 
+    owner = store.find_user()
+    if owner is not None and owner.reddit_id != user_info["id"]:
+        # Every page reads the first account, so a second one would be stored and never shown.
+        flash(
+            request,
+            f"This vault is connected to u/{owner.username}. "
+            f"Sign in to Reddit as u/{owner.username} to reconnect.",
+            "error",
+        )
+        return RedirectResponse("/", status_code=302)
+
     user, _ = store.upsert_user(
         user_info["id"],
         user_info["name"],
