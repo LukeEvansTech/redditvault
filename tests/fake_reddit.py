@@ -16,6 +16,8 @@ class FakeReddit:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
+            """Answers every request from the script and records it."""
+
             def _answer(self):
                 size = int(self.headers.get("content-length") or 0)
                 path = self.path.split("?")[0]
@@ -53,11 +55,14 @@ class FakeReddit:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def on(self, call: str, *answers: tuple[int, dict, object]) -> None:
+        """Script the answers to ``"METHOD /path"``."""
         self.script[call] = list(answers)
 
     def to(self, call: str) -> list[dict]:
+        """The requests that arrived for ``"METHOD /path"``."""
         return [r for r in self.requests if f"{r['method']} {r['path']}" == call]
 
     def close(self):
+        """Stop the server."""
         self.server.shutdown()
         self.server.server_close()

@@ -1,8 +1,8 @@
 """Shared test fixtures."""
 
-# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name; some only need the app up
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fieldkit import net
@@ -13,7 +13,9 @@ from webapp.app import create_app
 from .fake_reddit import FakeReddit
 
 
-class TestConfig:
+class TestConfig:  # pylint: disable=too-few-public-methods
+    """The app's settings for tests."""
+
     TESTING = True
     SECRET_KEY = "test-secret-key"
     REDDIT_CLIENT_ID = "test-client-id"
@@ -52,7 +54,7 @@ def user(app):
         "testuser",
         "fake-access-token",
         "fake-refresh-token",
-        datetime.utcnow() + timedelta(hours=1),
+        datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
     )
     return u
 
@@ -68,7 +70,7 @@ def saved_item(app, user):
         author="testauthor",
         permalink="https://reddit.com/r/homelab/comments/abc123",
         score=42,
-        created_utc=datetime.utcnow(),
+        created_utc=datetime.now(UTC).replace(tzinfo=None),
         title="Test Post Title",
         category="Self-Hosting & Homelab",
     )

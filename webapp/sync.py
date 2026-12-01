@@ -1,12 +1,14 @@
 """Reddit saved items sync service."""
 
-from datetime import datetime
-from typing import Any, Iterator, Mapping
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
+from typing import Any
 
 from fieldkit import runs
 from flask import current_app
 
 from . import reddit, store
+from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
 
@@ -28,7 +30,7 @@ class RedditSyncService:
         while True:
             try:
                 for page in reddit.saved_pages(
-                    self.cfg, self.user.access_token, self.user.username, after
+                    self.cfg, self._token, self.user.username, after
                 ):
                     yield page
                     after = page.get("data", {}).get("after")
@@ -38,9 +40,11 @@ class RedditSyncService:
                     raise
                 refreshed = True
 
-    def _refresh(self) -> bool:
-        from .auth import refresh_access_token
+    @property
+    def _token(self) -> str:
+        return self.user.access_token or ""
 
+    def _refresh(self) -> bool:
         return refresh_access_token(self.user, self.cfg)
 
     def sync_saved_items(self, full_sync: bool = False) -> tuple[int, int]:
@@ -76,7 +80,9 @@ class RedditSyncService:
                     new_count += 1
 
         store.update_user(
-            self.user.id, last_sync_at=datetime.utcnow(), sync_in_progress=False
+            self.user.id,
+            last_sync_at=datetime.now(UTC).replace(tzinfo=None),
+            sync_in_progress=False,
         )
 
         return new_count, updated_count
@@ -94,7 +100,9 @@ class RedditSyncService:
             "author": item.get("author", "[deleted]"),
             "permalink": f"https://reddit.com{item['permalink']}",
             "score": int(float(item.get("score", 0) or 0)),
-            "created_utc": datetime.utcfromtimestamp(item["created_utc"]),
+            "created_utc": datetime.fromtimestamp(item["created_utc"], UTC).replace(
+                tzinfo=None
+            ),
             "category": categorize_subreddit(item["subreddit"]),
         }
 
@@ -139,11 +147,11 @@ class RedditSyncService:
             True if successful
         """
         try:
-            reddit.unsave(self.cfg, self.user.access_token, fullname)
+            reddit.unsave(self.cfg, self._token, fullname)
         except reddit.Unauthorized:
             if not self._refresh():
                 raise
-            reddit.unsave(self.cfg, self.user.access_token, fullname)
+            reddit.unsave(self.cfg, self._token, fullname)
         return True
 
 
@@ -194,11 +202,8 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
         run_id = runs.start(ledger, "manual")
 
         # Check if token needs refresh
-        if user.is_token_expired():
-            from .auth import refresh_access_token
-
-            if not refresh_access_token(user):
-                return failed("Token refresh failed")
+        if user.is_token_expired() and not refresh_access_token(user):
+            return failed("Token refresh failed")
 
         sync_service = RedditSyncService(user, current_app.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
@@ -214,9 +219,11 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
     except RedditAPIError as e:
         return failed(str(e))
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
+    except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         # The stored text is written here: an exception's own text may hold anything.
-        current_app.logger.error("Sync error for user %s: %s", user.id, type(e).__name__)
+        current_app.logger.error(
+            "Sync error for user %s: %s", user.id, type(e).__name__
+        )
         return failed("Sync failed unexpectedly")
 
     finally:
@@ -247,11 +254,8 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
 
     try:
         # Check if token needs refresh
-        if user.is_token_expired():
-            from .auth import refresh_access_token
-
-            if not refresh_access_token(user):
-                return {"error": "Token refresh failed"}
+        if user.is_token_expired() and not refresh_access_token(user):
+            return {"error": "Token refresh failed"}
 
         # Unsave on Reddit
         sync_service = RedditSyncService(user, current_app.config)
@@ -265,7 +269,7 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
     except RedditAPIError as e:
         return {"error": str(e)}
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
+    except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         current_app.logger.error(
             "Unsave error for user %s, item %s: %s", user_id, item_id, type(e).__name__
         )

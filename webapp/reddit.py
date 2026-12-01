@@ -7,8 +7,9 @@ holds the text of a lower-level exception, a URL or a token, so it is safe to st
 """
 
 import time
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator, Mapping
+from typing import Any
 from urllib.parse import urlencode
 
 from fieldkit import net
@@ -43,7 +44,7 @@ class Unauthorized(RedditAPIError):
 
 
 @dataclass(frozen=True)
-class Settings:
+class Settings:  # pylint: disable=too-many-instance-attributes
     """The app's Reddit registration and how to reach Reddit. ``auth_base``, ``api_base``,
     ``retry`` and ``sleep`` are for tests, which point them at a local server."""
 
@@ -86,7 +87,9 @@ def authorize_url(cfg: Settings, state: str) -> str:
     return f"{cfg.auth_base}/api/v1/authorize?{urlencode(params)}"
 
 
-def _call(cfg: Settings, what: str, method: str, url: str, **kwargs: Any) -> net.Response:
+def _call(
+    cfg: Settings, what: str, method: str, url: str, **kwargs: Any
+) -> net.Response:
     """One call, never raising anything but ``RedditAPIError``. A 429 that is still there after
     the last attempt comes back as the response, and so does any other status."""
     headers = {"accept": "*/*"}  # requests sent it; keep what Reddit sees the same
@@ -161,7 +164,9 @@ def me(cfg: Settings, token: str) -> dict:
         retry=net.Retry(attempts=1),
     )
     if resp.status != 200:
-        raise RedditAPIError(f"User info request failed: HTTP {resp.status}", resp.status)
+        raise RedditAPIError(
+            f"User info request failed: HTTP {resp.status}", resp.status
+        )
     return _json("User info request", resp)
 
 
@@ -177,9 +182,7 @@ def _pace(cfg: Settings, resp: net.Response) -> None:
         cfg.sleep(max(reset, 1))
 
 
-def _api(
-    cfg: Settings, method: str, path: str, token: str, **kwargs: Any
-) -> dict:
+def _api(cfg: Settings, method: str, path: str, token: str, **kwargs: Any) -> dict:
     """A call to the API with the bearer token, the rate-limit pacing, and Reddit's answers
     turned into messages written here."""
     resp = _call(

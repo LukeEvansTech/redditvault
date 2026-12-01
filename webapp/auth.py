@@ -1,7 +1,7 @@
 """Reddit OAuth2 authentication routes."""
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, current_app, flash, redirect, request, session
 from flask_login import current_user, login_required, login_user, logout_user
@@ -63,7 +63,8 @@ def callback():
         user_info["name"],
         tokens["access_token"],
         tokens.get("refresh_token"),
-        datetime.utcnow() + timedelta(seconds=tokens["expires_in"]),
+        datetime.now(UTC).replace(tzinfo=None)
+        + timedelta(seconds=tokens["expires_in"]),
     )
 
     # Log in user
@@ -107,7 +108,9 @@ def get_reddit_user_info(access_token: str) -> dict | None:
     try:
         return reddit.me(_settings(), access_token)
     except reddit.RedditAPIError as e:
-        current_app.logger.error("User info request failed: %s", e.status or "no answer")
+        current_app.logger.error(
+            "User info request failed: %s", e.status or "no answer"
+        )
     return None
 
 

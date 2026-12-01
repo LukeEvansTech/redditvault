@@ -1,6 +1,6 @@
 """Tests for sync service."""
 
-# pylint: disable=protected-access,redefined-outer-name  # tests call internals; pytest fixtures
+# pylint: disable=protected-access,redefined-outer-name,unused-argument,missing-function-docstring  # tests call internals; fixtures are injected by name
 
 from unittest.mock import patch
 

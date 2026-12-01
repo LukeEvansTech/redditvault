@@ -1,11 +1,11 @@
 """The Reddit client against a fake Reddit server: what Reddit receives, and what the app does
 with each answer."""
 
-# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring,too-many-arguments,too-many-positional-arguments  # fixtures are injected by name; tests are one-liners
 
 import base64
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fieldkit import net, runs
@@ -35,7 +35,7 @@ def _ok(body):
 
 
 @pytest.fixture
-def cfg(reddit_server, config):
+def cfg(app, reddit_server, config):
     return reddit.Settings.from_mapping(
         {
             "REDDIT_CLIENT_ID": config.REDDIT_CLIENT_ID,
@@ -45,6 +45,7 @@ def cfg(reddit_server, config):
             "REDDIT_AUTH_BASE": reddit_server.url,
             "REDDIT_API_BASE": reddit_server.url,
             "REDDIT_SLEEP": reddit_server.waits.append,
+            "REDDIT_RETRY": app.config["REDDIT_RETRY"],
         }
     )
 
@@ -85,8 +86,10 @@ def test_what_reddit_receives_is_what_the_old_code_sent(reddit_server, cfg):
             "POST",
             "/api/v1/access_token",
             {**token, **star},
-            "grant_type=authorization_code&code=CODE"
-            "&redirect_uri=https%3A%2F%2Fvault.example%2Fauth%2Fcallback",
+            (
+                "grant_type=authorization_code&code=CODE"
+                "&redirect_uri=https%3A%2F%2Fvault.example%2Fauth%2Fcallback"
+            ),
         ),
         (
             "POST",
@@ -109,7 +112,10 @@ def test_second_page_asks_with_after(reddit_server, cfg):
     reddit_server.on(SAVED, _ok(_page(1, after="t3_p1")), _ok(_page(2)))
     got = list(reddit.saved_pages(cfg, "TOK", "testuser"))
     assert len(got) == 2
-    assert reddit_server.requests[1]["target"] == "/user/testuser/saved?limit=100&after=t3_p1"
+    assert (
+        reddit_server.requests[1]["target"]
+        == "/user/testuser/saved?limit=100&after=t3_p1"
+    )
     assert reddit_server.waits == [0.5]
 
 
@@ -124,7 +130,9 @@ def test_authorize_url_is_unchanged(cfg):
 
 def test_login_redirect_keeps_client_id_and_scopes(client):
     location = client.get("/auth/login").headers["Location"]
-    assert location.startswith("https://www.reddit.com/api/v1/authorize?client_id=test-client-id&")
+    assert location.startswith(
+        "https://www.reddit.com/api/v1/authorize?client_id=test-client-id&"
+    )
     assert "scope=identity+history+read+save" in location
     assert "redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fauth%2Fcallback" in location
 
@@ -138,7 +146,9 @@ def test_sync_stores_every_page(app, reddit_server, token_user):
     assert (run["status"], run["listings"]) == ("success", 3)
 
 
-def test_pacing_waits_for_the_reset_when_few_calls_remain(app, reddit_server, token_user):
+def test_pacing_waits_for_the_reset_when_few_calls_remain(
+    app, reddit_server, token_user
+):
     low = {"x-ratelimit-remaining": "2.0", "x-ratelimit-reset": "9"}
     reddit_server.on(SAVED, (200, low, _page(1)))
     sync_user_items(token_user.id)
@@ -152,7 +162,10 @@ def test_401_refreshes_the_token_then_retries_once(app, reddit_server, token_use
     assert result["status"] == "success"
     asked = [r["headers"]["authorization"] for r in reddit_server.to(SAVED)]
     assert asked == [f"Bearer {TOKEN}", "Bearer tok-NEW"]
-    assert reddit_server.to(ACCESS)[0]["body"] == f"grant_type=refresh_token&refresh_token={REFRESH}"
+    assert (
+        reddit_server.to(ACCESS)[0]["body"]
+        == f"grant_type=refresh_token&refresh_token={REFRESH}"
+    )
     assert store.get_user(token_user.id).access_token == "tok-NEW"
 
 
@@ -162,7 +175,9 @@ def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
     assert sync_user_items(token_user.id)["error"] == "Token expired"
     assert len(reddit_server.to(SAVED)) == 2  # one retry, not a loop
     assert len(reddit_server.to(ACCESS)) == 1
-    assert app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "failed"
+    assert (
+        app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "failed"
+    )
 
 
 def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
@@ -181,28 +196,35 @@ def test_429_that_clears_honours_retry_after(app, reddit_server, token_user):
     assert len(reddit_server.to(SAVED)) == 2
 
 
-def test_429_that_never_clears_gives_up_and_keeps_stored_items(app, reddit_server, token_user):
+def test_429_that_never_clears_gives_up_and_keeps_stored_items(
+    app, reddit_server, token_user
+):
     reddit_server.on(
         SAVED, _ok(_page(1, after="t3_p1")), (429, {"Retry-After": "1"}, {})
     )
     result = sync_user_items(token_user.id)
-    assert result["error"] == "Reddit is rate limiting requests; gave up after 3 attempts"
+    assert (
+        result["error"] == "Reddit is rate limiting requests; gave up after 3 attempts"
+    )
     assert len(reddit_server.to(SAVED)) == 1 + 3  # the first page, then the attempts
     ledger = app.extensions["vault_db"]
     assert ledger.one("SELECT status FROM runs")["status"] == "failed"
     assert ledger.one("SELECT error FROM run_sources")["error"] == result["error"]
     assert runs.last_success(ledger) == 0
-    assert store.get_item(token_user.id, "p1") is not None  # already stored, still there
+    assert (
+        store.get_item(token_user.id, "p1") is not None
+    )  # already stored, still there
 
 
 def test_refresh_stores_the_new_tokens(app, reddit_server, cfg, token_user):
     reddit_server.on(
-        ACCESS, _ok({"access_token": "tok-NEW", "expires_in": 60, "refresh_token": "ref-NEW"})
+        ACCESS,
+        _ok({"access_token": "tok-NEW", "expires_in": 60, "refresh_token": "ref-NEW"}),
     )
     assert refresh_access_token(token_user, cfg) is True
     row = store.get_user(token_user.id)
     assert (row.access_token, row.refresh_token) == ("tok-NEW", "ref-NEW")
-    assert row.token_expires_at > datetime.utcnow()
+    assert row.token_expires_at > datetime.now(UTC).replace(tzinfo=None)
 
 
 def test_refresh_failure_is_false_and_not_retried(app, reddit_server, cfg, token_user):
@@ -249,7 +271,11 @@ def test_no_secret_reaches_a_log_or_the_ledger(
         monkeypatch.setattr(store, "insert_item", boom)
     assert "error" in sync_user_items(token_user.id)
     ledger = app.extensions["vault_db"]
-    rows = [dict(r) for t in ("runs", "run_sources") for r in ledger.all(f"SELECT * FROM {t}")]
+    rows = [
+        dict(r)
+        for t in ("runs", "run_sources")
+        for r in ledger.all(f"SELECT * FROM {t}")
+    ]
     assert rows and all(r for r in rows)
     seen = str(rows) + "".join(r.getMessage() for r in caplog.records)
     for secret in (TOKEN, REFRESH, "test-client-secret", BASIC.split()[1]):
@@ -261,19 +287,32 @@ def test_cli_sync_runs_through_the_ledger(tmp_path, reddit_server, monkeypatch, 
     monkeypatch.setattr(Config, "DATABASE_URI", f"sqlite:///{tmp_path}/vault.db")
     monkeypatch.setattr(Config, "SECRET_KEY", "x")
     monkeypatch.setattr(Config, "REDDIT_API_BASE", reddit_server.url, raising=False)
-    monkeypatch.setattr(Config, "REDDIT_SLEEP", reddit_server.waits.append, raising=False)
+    monkeypatch.setattr(
+        Config, "REDDIT_SLEEP", reddit_server.waits.append, raising=False
+    )
     assert cli.main(["sync"]) == 1  # nobody has connected Reddit yet
     app = cli.create_app()
     with app.app_context():
-        store.upsert_user("t1", "testuser", TOKEN, REFRESH, datetime.utcnow() + timedelta(hours=1))
+        store.upsert_user(
+            "t1",
+            "testuser",
+            TOKEN,
+            REFRESH,
+            datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+        )
     reddit_server.on(SAVED, _ok(_page(1)))
     assert cli.main(["sync", "--full"]) == 0
     assert '"new_items": 1' in capsys.readouterr().out
     with app.app_context():
-        assert app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "success"
+        assert (
+            app.extensions["vault_db"].one("SELECT status FROM runs")["status"]
+            == "success"
+        )
     reddit_server.on(SAVED, (403, {}, {}))
     assert cli.main(["sync"]) == 1
 
 
 def test_net_is_the_only_transport():
-    assert reddit.RETRY.statuses == frozenset({429}) and isinstance(reddit.RETRY, net.Retry)
+    assert reddit.RETRY.statuses == frozenset({429}) and isinstance(
+        reddit.RETRY, net.Retry
+    )
