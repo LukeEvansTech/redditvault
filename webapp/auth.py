@@ -1,14 +1,12 @@
 """Reddit OAuth2 authentication routes."""
 
 import secrets
-from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from datetime import UTC, datetime, timedelta
 
-import requests
 from flask import Blueprint, current_app, flash, redirect, request, session
 from flask_login import current_user, login_required, login_user, logout_user
 
-from . import store
+from . import reddit, store
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -23,16 +21,7 @@ def login():
     state = secrets.token_urlsafe(32)
     session["oauth_state"] = state
 
-    params = {
-        "client_id": current_app.config["REDDIT_CLIENT_ID"],
-        "response_type": "code",
-        "state": state,
-        "redirect_uri": current_app.config["REDDIT_REDIRECT_URI"],
-        "duration": "permanent",  # Get refresh token
-        "scope": " ".join(current_app.config["REDDIT_SCOPES"]),
-    }
-
-    auth_url = f"https://www.reddit.com/api/v1/authorize?{urlencode(params)}"
+    auth_url = reddit.authorize_url(_settings(), state)
     return redirect(auth_url)
 
 
@@ -74,7 +63,8 @@ def callback():
         user_info["name"],
         tokens["access_token"],
         tokens.get("refresh_token"),
-        datetime.utcnow() + timedelta(seconds=tokens["expires_in"]),
+        datetime.now(UTC).replace(tzinfo=None)
+        + timedelta(seconds=tokens["expires_in"]),
     )
 
     # Log in user
@@ -100,106 +90,47 @@ def logout():
     return redirect("/")
 
 
+def _settings() -> reddit.Settings:
+    return reddit.Settings.from_mapping(current_app.config)
+
+
 def exchange_code_for_tokens(code: str) -> dict | None:
     """Exchange authorization code for access and refresh tokens."""
-    auth = (
-        current_app.config["REDDIT_CLIENT_ID"],
-        current_app.config["REDDIT_CLIENT_SECRET"],
-    )
-
-    data = {
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": current_app.config["REDDIT_REDIRECT_URI"],
-    }
-
-    headers = {
-        "User-Agent": current_app.config["REDDIT_USER_AGENT"],
-    }
-
     try:
-        response = requests.post(
-            "https://www.reddit.com/api/v1/access_token",
-            auth=auth,
-            data=data,
-            headers=headers,
-            timeout=30,
-        )
-
-        if response.status_code == 200:
-            return response.json()
-
-        current_app.logger.error("Token exchange failed: %d", response.status_code)
-    except requests.RequestException:
-        current_app.logger.error("Token exchange request failed")
-
+        return reddit.exchange_code(_settings(), code)
+    except reddit.RedditAPIError as e:
+        current_app.logger.error("Token exchange failed: %s", e.status or "no answer")
     return None
 
 
 def get_reddit_user_info(access_token: str) -> dict | None:
     """Get user identity from Reddit API."""
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "User-Agent": current_app.config["REDDIT_USER_AGENT"],
-    }
-
     try:
-        response = requests.get(
-            "https://oauth.reddit.com/api/v1/me",
-            headers=headers,
-            timeout=30,
+        return reddit.me(_settings(), access_token)
+    except reddit.RedditAPIError as e:
+        current_app.logger.error(
+            "User info request failed: %s", e.status or "no answer"
         )
-
-        if response.status_code == 200:
-            return response.json()
-
-        current_app.logger.error("User info request failed: %d", response.status_code)
-    except requests.RequestException:
-        current_app.logger.error("User info request failed")
-
     return None
 
 
-def refresh_access_token(user: store.User) -> bool:
+def refresh_access_token(
+    user: store.User, settings: reddit.Settings | None = None
+) -> bool:
     """Refresh expired access token using refresh token."""
     if not user.refresh_token:
         return False
 
-    auth = (
-        current_app.config["REDDIT_CLIENT_ID"],
-        current_app.config["REDDIT_CLIENT_SECRET"],
-    )
-
-    data = {
-        "grant_type": "refresh_token",
-        "refresh_token": user.refresh_token,
-    }
-
-    headers = {
-        "User-Agent": current_app.config["REDDIT_USER_AGENT"],
-    }
-
     try:
-        response = requests.post(
-            "https://www.reddit.com/api/v1/access_token",
-            auth=auth,
-            data=data,
-            headers=headers,
-            timeout=30,
+        tokens = reddit.refresh(settings or _settings(), user.refresh_token)
+        store.save_tokens(
+            user,
+            tokens["access_token"],
+            tokens["expires_in"],
+            tokens.get("refresh_token"),
         )
-
-        if response.status_code == 200:
-            tokens = response.json()
-            store.save_tokens(
-                user,
-                tokens["access_token"],
-                tokens["expires_in"],
-                tokens.get("refresh_token"),
-            )
-            return True
-
-        current_app.logger.error("Token refresh failed: %d", response.status_code)
-    except requests.RequestException:
-        current_app.logger.error("Token refresh request failed")
-
+        return True
+    except (reddit.RedditAPIError, KeyError, TypeError) as e:
+        status = getattr(e, "status", None)
+        current_app.logger.error("Token refresh failed: %s", status or "no answer")
     return False

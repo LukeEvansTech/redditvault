@@ -1,83 +1,52 @@
 """Reddit saved items sync service."""
 
-import time
-from datetime import datetime
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
+from typing import Any
 
-import requests
 from fieldkit import runs
 from flask import current_app
 
-from . import store
+from . import reddit, store
+from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
 
-
-class RedditAPIError(Exception):
-    """Custom exception for Reddit API errors."""
+RedditAPIError = reddit.RedditAPIError
 
 
 class RedditSyncService:
     """Service for syncing saved items from Reddit."""
 
-    BASE_URL = "https://oauth.reddit.com"
-
-    def __init__(self, user: store.User, config: dict):
+    def __init__(self, user: store.User, config: Mapping[str, Any]):
         self.user = user
-        self.config = config
-        self.headers = {
-            "Authorization": f"Bearer {user.access_token}",
-            "User-Agent": config.get("REDDIT_USER_AGENT", "RedditSavedViewer/1.0"),
-        }
-        self.rate_limit_remaining = 60
-        self.rate_limit_reset = 0
+        self.cfg = reddit.Settings.from_mapping(config)
+        self.patience = reddit.Patience(self.cfg)  # the 429s this sync puts up with
         self.read = 0  # items seen on Reddit, new or already stored
 
-    def _check_rate_limit(self, response):
-        """Update rate limit tracking from response headers."""
-        self.rate_limit_remaining = int(
-            float(response.headers.get("x-ratelimit-remaining", 60))
-        )
-        self.rate_limit_reset = float(response.headers.get("x-ratelimit-reset", 0))
+    def _pages(self) -> Iterator[dict]:
+        """The saved pages. A 401 refreshes the token and carries on from the same page, once."""
+        after = None
+        refreshed = False
+        while True:
+            try:
+                for page in reddit.saved_pages(
+                    self.cfg, self._token, self.user.username, after, self.patience
+                ):
+                    yield page
+                    after = page.get("data", {}).get("after")
+                return
+            except reddit.Unauthorized:
+                if refreshed or not self._refresh():
+                    raise
+                refreshed = True
 
-        if self.rate_limit_remaining < 5:
-            sleep_time = max(self.rate_limit_reset, 1)
-            time.sleep(sleep_time)
+    @property
+    def _token(self) -> str:
+        return self.user.access_token or ""
 
-    def _make_request(
-        self,
-        endpoint: str,
-        params: dict | None = None,
-        method: str = "GET",
-        data: dict | None = None,
-    ) -> dict:
-        """Make rate-limited request to Reddit API."""
-        url = f"{self.BASE_URL}{endpoint}"
-
-        if method == "POST":
-            response = requests.post(url, headers=self.headers, data=data, timeout=30)
-        else:
-            response = requests.get(
-                url, headers=self.headers, params=params, timeout=30
-            )
-
-        self._check_rate_limit(response)
-
-        if response.status_code == 401:
-            raise RedditAPIError("Token expired")
-        if response.status_code == 403:
-            raise RedditAPIError(
-                "Insufficient permissions. Please log out and log back in to re-authorize."
-            )
-        if response.status_code == 429:
-            time.sleep(60)
-            return self._make_request(endpoint, params, method, data)
-        if response.status_code not in (200, 202):
-            raise RedditAPIError(f"API error: {response.status_code}")
-
-        # Some endpoints return empty response
-        if response.text:
-            return response.json()
-        return {}
+    def _refresh(self) -> bool:
+        return refresh_access_token(self.user, self.cfg)
 
     def sync_saved_items(self, full_sync: bool = False) -> tuple[int, int]:
         """
@@ -91,19 +60,9 @@ class RedditSyncService:
         """
         new_count = 0
         updated_count = 0
-        after = None
 
-        while True:
-            params = {"limit": 100}
-            if after:
-                params["after"] = after
-
-            data = self._make_request(f"/user/{self.user.username}/saved", params)
-
+        for data in self._pages():
             items = data.get("data", {}).get("children", [])
-
-            if not items:
-                break
 
             for item_data in items:
                 kind = item_data["kind"]  # t3 = post, t1 = comment
@@ -121,14 +80,10 @@ class RedditSyncService:
                     self._create_item(item, kind)
                     new_count += 1
 
-            after = data.get("data", {}).get("after")
-            if not after:
-                break
-
-            time.sleep(0.5)
-
         store.update_user(
-            self.user.id, last_sync_at=datetime.utcnow(), sync_in_progress=False
+            self.user.id,
+            last_sync_at=datetime.now(UTC).replace(tzinfo=None),
+            sync_in_progress=False,
         )
 
         return new_count, updated_count
@@ -146,7 +101,9 @@ class RedditSyncService:
             "author": item.get("author", "[deleted]"),
             "permalink": f"https://reddit.com{item['permalink']}",
             "score": int(float(item.get("score", 0) or 0)),
-            "created_utc": datetime.utcfromtimestamp(item["created_utc"]),
+            "created_utc": datetime.fromtimestamp(item["created_utc"], UTC).replace(
+                tzinfo=None
+            ),
             "category": categorize_subreddit(item["subreddit"]),
         }
 
@@ -190,7 +147,14 @@ class RedditSyncService:
         Returns:
             True if successful
         """
-        self._make_request("/api/unsave", method="POST", data={"id": fullname})
+        # Its own patience: one item's rate-limit waits must not use up the next item's.
+        patience = reddit.Patience(self.cfg)
+        try:
+            reddit.unsave(self.cfg, self._token, fullname, patience)
+        except reddit.Unauthorized:
+            if not self._refresh():
+                raise
+            reddit.unsave(self.cfg, self._token, fullname, patience)
         return True
 
 
@@ -241,11 +205,8 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
         run_id = runs.start(ledger, "manual")
 
         # Check if token needs refresh
-        if user.is_token_expired():
-            from .auth import refresh_access_token
-
-            if not refresh_access_token(user):
-                return failed("Token refresh failed")
+        if user.is_token_expired() and not refresh_access_token(user):
+            return failed("Token refresh failed")
 
         sync_service = RedditSyncService(user, current_app.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
@@ -261,9 +222,12 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
     except RedditAPIError as e:
         return failed(str(e))
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        current_app.logger.error(f"Sync error for user {user.id}: {e}")
-        return failed(str(e))
+    except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
+        # The stored text is written here: an exception's own text may hold anything.
+        current_app.logger.error(
+            "Sync error for user %s: %s", user.id, type(e).__name__
+        )
+        return failed("Sync failed unexpectedly")
 
     finally:
         # Always clear the flag, even when a ledger write above raised.
@@ -293,11 +257,8 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
 
     try:
         # Check if token needs refresh
-        if user.is_token_expired():
-            from .auth import refresh_access_token
-
-            if not refresh_access_token(user):
-                return {"error": "Token refresh failed"}
+        if user.is_token_expired() and not refresh_access_token(user):
+            return {"error": "Token refresh failed"}
 
         # Unsave on Reddit
         sync_service = RedditSyncService(user, current_app.config)
@@ -311,8 +272,8 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
     except RedditAPIError as e:
         return {"error": str(e)}
 
-    except Exception as e:  # pylint: disable=broad-exception-caught
+    except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         current_app.logger.error(
-            f"Unsave error for user {user_id}, item {item_id}: {e}"
+            "Unsave error for user %s, item %s: %s", user_id, item_id, type(e).__name__
         )
-        return {"error": str(e)}
+        return {"error": "Unsave failed unexpectedly"}

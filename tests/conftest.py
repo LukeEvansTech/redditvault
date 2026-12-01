@@ -1,16 +1,20 @@
 """Shared test fixtures."""
 
-# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name; some only need the app up
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 
+from .fake_reddit import FakeReddit
 
-class TestConfig:
+
+class TestConfig:  # pylint: disable=too-few-public-methods
+    """The app's settings for tests."""
+
     TESTING = True
     SECRET_KEY = "test-secret-key"
     REDDIT_CLIENT_ID = "test-client-id"
@@ -49,7 +53,7 @@ def user(app):
         "testuser",
         "fake-access-token",
         "fake-refresh-token",
-        datetime.utcnow() + timedelta(hours=1),
+        datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
     )
     return u
 
@@ -65,7 +69,7 @@ def saved_item(app, user):
         author="testauthor",
         permalink="https://reddit.com/r/homelab/comments/abc123",
         score=42,
-        created_utc=datetime.utcnow(),
+        created_utc=datetime.now(UTC).replace(tzinfo=None),
         title="Test Post Title",
         category="Self-Hosting & Homelab",
     )
@@ -85,3 +89,24 @@ def auth_client(client, user):
     with client.session_transaction() as sess:
         sess["_user_id"] = str(user.id)
     return client
+
+
+@pytest.fixture
+def reddit_server(app):
+    """A fake Reddit, with the app pointed at it and its waits recorded instead of slept."""
+    server = FakeReddit()
+    server.waits = []
+    server.now = [0.0]  # a fake clock: waiting moves it, nothing really sleeps
+
+    def sleep(seconds):
+        server.waits.append(seconds)
+        server.now[0] += seconds
+
+    app.config.update(
+        REDDIT_AUTH_BASE=server.url,
+        REDDIT_API_BASE=server.url,
+        REDDIT_SLEEP=sleep,
+        REDDIT_CLOCK=lambda: server.now[0],
+    )
+    yield server
+    server.close()
