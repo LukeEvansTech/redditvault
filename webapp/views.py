@@ -1,10 +1,9 @@
 """Web view routes for browsing Reddit saved items."""
 
 from flask import Blueprint, render_template, request
-from flask_login import login_required, current_user
-from sqlalchemy import func
-from .extensions import db
-from .models import SavedItem
+from flask_login import current_user, login_required
+
+from . import store
 
 views_bp = Blueprint("views", __name__)
 
@@ -15,28 +14,13 @@ def index():
     if not current_user.is_authenticated:
         return render_template("login.html")
 
-    PER_PAGE = 20
+    per_page = 20
 
     page = request.args.get("page", 1, type=int)
     current_subreddit = request.args.get("subreddit", None)
 
-    subreddit_stats = db.session.query(
-        SavedItem.subreddit,
-        func.count(SavedItem.id).label("count")
-    ).filter_by(user_id=current_user.id).group_by(
-        SavedItem.subreddit
-    ).order_by(func.count(SavedItem.id).desc()).all()
-
-    subreddits = [{"name": name, "count": count} for name, count in subreddit_stats]
-
-    query = SavedItem.query.filter_by(user_id=current_user.id)
-    if current_subreddit:
-        query = query.filter_by(subreddit=current_subreddit)
-
-    total = query.count()
-    pagination = query.order_by(SavedItem.created_utc.desc()).paginate(
-        page=page, per_page=PER_PAGE, error_out=False
-    )
+    subreddits = store.subreddit_counts(current_user.id)
+    pagination = store.items_page(current_user.id, current_subreddit, page, per_page)
 
     return render_template(
         "index.html",
@@ -44,7 +28,7 @@ def index():
         pagination=pagination,
         subreddits=subreddits,
         current_subreddit=current_subreddit,
-        total=total,
+        total=pagination.total,
     )
 
 
@@ -54,36 +38,11 @@ def category(name):
     """View items in a category."""
     filter_type = request.args.get("type", "all")
     filter_status = request.args.get("status", "all")
-    search = request.args.get("q", "").lower()
+    search_text = request.args.get("q", "").lower()
 
-    query = SavedItem.query.filter_by(user_id=current_user.id, category=name)
-
-    if filter_type != "all":
-        query = query.filter_by(item_type=filter_type)
-
-    if filter_status == "reviewed":
-        query = query.filter_by(reviewed=True)
-    elif filter_status == "unreviewed":
-        query = query.filter_by(reviewed=False)
-
-    if search:
-        search_pattern = f"%{search}%"
-        query = query.filter(
-            db.or_(
-                SavedItem.title.ilike(search_pattern),
-                SavedItem.body.ilike(search_pattern),
-                SavedItem.selftext.ilike(search_pattern),
-                SavedItem.subreddit.ilike(search_pattern),
-            )
-        )
-
-    total = SavedItem.query.filter_by(user_id=current_user.id, category=name).count()
-    items = query.order_by(SavedItem.created_utc.desc()).all()
-
-    subreddits = db.session.query(SavedItem.subreddit).filter_by(
-        user_id=current_user.id, category=name
-    ).distinct().all()
-    subreddits = sorted([s[0] for s in subreddits])
+    total, items, subreddits = store.category_items(
+        current_user.id, name, filter_type, filter_status, search_text
+    )
 
     return render_template(
         "category.html",
@@ -93,7 +52,7 @@ def category(name):
         subreddits=subreddits,
         filter_type=filter_type,
         filter_status=filter_status,
-        search=search,
+        search=search_text,
     )
 
 
@@ -106,17 +65,6 @@ def search():
     if not query_str:
         return render_template("search.html", items=[], query="", total=0)
 
-    search_pattern = f"%{query_str}%"
-    query = SavedItem.query.filter_by(user_id=current_user.id).filter(
-        db.or_(
-            SavedItem.title.ilike(search_pattern),
-            SavedItem.body.ilike(search_pattern),
-            SavedItem.selftext.ilike(search_pattern),
-            SavedItem.subreddit.ilike(search_pattern),
-        )
-    )
-
-    total = query.count()
-    items = query.order_by(SavedItem.created_utc.desc()).limit(100).all()
+    total, items = store.search_items(current_user.id, query_str)
 
     return render_template("search.html", items=items, query=query_str, total=total)

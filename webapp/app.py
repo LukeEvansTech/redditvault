@@ -9,9 +9,9 @@ from flask import Flask, jsonify
 from .api import api_bp
 from .auth import auth_bp
 from .config import Config
-from .extensions import db, login_manager
+from .extensions import login_manager
 from .ledger import open_ledger
-from .models import SavedItem, User
+from .store import get_user, item_counts, open_db
 from .views import views_bp
 
 
@@ -22,12 +22,12 @@ def create_app(config_class=Config):
     app.config.from_object(config_class)
 
     # Initialize extensions
-    db.init_app(app)
+    app.extensions["vault_db"] = open_db(app.config["DATABASE_URI"], app.instance_path)
     login_manager.init_app(app)
 
     @login_manager.user_loader
     def load_user(user_id):
-        return User.query.get(int(user_id))
+        return get_user(int(user_id))
 
     # Register blueprints
     app.register_blueprint(auth_bp)
@@ -41,19 +41,10 @@ def create_app(config_class=Config):
 
     @app.get("/metrics")
     def prometheus_metrics():
-        gauges = {
-            "saved_items": SavedItem.query.count(),
-            "unreviewed": SavedItem.query.filter_by(reviewed=False).count(),
-        }
-        body = metrics.render("redditvault", runs.last_success(open_ledger()), gauges)
+        body = metrics.render(
+            "redditvault", runs.last_success(open_ledger()), item_counts()
+        )
         return body, 200, {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"}
-
-    # Create database tables (handled gracefully for multi-worker setup)
-    with app.app_context():
-        try:
-            db.create_all()
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            app.logger.debug("Database tables may already exist: %s", e)
 
     return app
 

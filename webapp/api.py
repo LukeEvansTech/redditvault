@@ -1,12 +1,10 @@
 """API routes for programmatic access to saved items."""
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, abort, g, jsonify, request
 from flask_login import current_user, login_required
-from sqlalchemy import func
 
+from . import store
 from .api_auth import api_auth_required, generate_api_key
-from .extensions import db
-from .models import ApiKey, SavedItem
 
 api_bp = Blueprint("api", __name__)
 
@@ -15,19 +13,10 @@ api_bp = Blueprint("api", __name__)
 @api_auth_required
 def update_item_state(item_id):
     """Update item state (reviewed, notes, etc.)."""
-    item = SavedItem.query.filter_by(
-        user_id=g.api_user.id, reddit_id=item_id
-    ).first_or_404()
+    if store.get_item(g.api_user.id, item_id) is None:
+        abort(404)
 
-    data = request.json
-    if "reviewed" in data:
-        item.reviewed = data["reviewed"]
-    if "notes" in data:
-        item.notes = data["notes"]
-    if "archived" in data:
-        item.archived = data["archived"]
-
-    db.session.commit()
+    item = store.set_state(g.api_user.id, item_id, request.json)
 
     return jsonify(
         {
@@ -45,33 +34,11 @@ def update_item_state(item_id):
 @api_auth_required
 def stats():
     """Get statistics."""
-    total = SavedItem.query.filter_by(user_id=g.api_user.id).count()
-    reviewed = SavedItem.query.filter_by(user_id=g.api_user.id, reviewed=True).count()
-
-    by_type = {}
-    type_counts = (
-        db.session.query(SavedItem.item_type, func.count(SavedItem.id))
-        .filter_by(user_id=g.api_user.id)
-        .group_by(SavedItem.item_type)
-        .all()
-    )
-
-    for item_type, count in type_counts:
-        by_type[item_type] = count
-
-    categories = (
-        db.session.query(SavedItem.category)
-        .filter_by(user_id=g.api_user.id)
-        .distinct()
-        .count()
-    )
+    counts = store.user_stats(g.api_user.id)
 
     return jsonify(
         {
-            "total": total,
-            "reviewed": reviewed,
-            "by_type": by_type,
-            "categories": categories,
+            **counts,
             "last_sync": (
                 g.api_user.last_sync_at.isoformat() if g.api_user.last_sync_at else None
             ),
@@ -130,12 +97,7 @@ def api_keys_page():
     """API keys management page."""
     from flask import render_template
 
-    keys = (
-        ApiKey.query.filter_by(user_id=current_user.id)
-        .order_by(ApiKey.created_at.desc())
-        .all()
-    )
-    return render_template("api_keys.html", keys=keys)
+    return render_template("api_keys.html", keys=store.list_api_keys(current_user.id))
 
 
 @api_bp.route("/api/keys", methods=["POST"])
@@ -149,13 +111,7 @@ def create_api_key():
 
     raw_key, key_hash = generate_api_key()
 
-    api_key = ApiKey(
-        user_id=current_user.id,
-        key_hash=key_hash,
-        name=name,
-    )
-    db.session.add(api_key)
-    db.session.commit()
+    api_key = store.create_api_key(current_user.id, key_hash, name)
 
     return jsonify(
         {
@@ -171,11 +127,7 @@ def create_api_key():
 @login_required
 def list_api_keys():
     """List user's API keys (masked)."""
-    keys = (
-        ApiKey.query.filter_by(user_id=current_user.id)
-        .order_by(ApiKey.created_at.desc())
-        .all()
-    )
+    keys = store.list_api_keys(current_user.id)
     return jsonify(
         [
             {
@@ -194,7 +146,6 @@ def list_api_keys():
 @login_required
 def revoke_api_key(key_id):
     """Revoke an API key."""
-    api_key = ApiKey.query.filter_by(id=key_id, user_id=current_user.id).first_or_404()
-    api_key.is_active = False
-    db.session.commit()
+    if not store.revoke_api_key(current_user.id, key_id):
+        abort(404)
     return jsonify({"success": True})

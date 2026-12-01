@@ -7,10 +7,9 @@ import requests
 from fieldkit import runs
 from flask import current_app
 
+from . import store
 from .categories import categorize_subreddit
-from .extensions import db
 from .ledger import open_ledger
-from .models import SavedItem, User
 
 
 class RedditAPIError(Exception):
@@ -22,7 +21,7 @@ class RedditSyncService:
 
     BASE_URL = "https://oauth.reddit.com"
 
-    def __init__(self, user: User, config: dict):
+    def __init__(self, user: store.User, config: dict):
         self.user = user
         self.config = config
         self.headers = {
@@ -111,9 +110,7 @@ class RedditSyncService:
                 item = item_data["data"]
                 self.read += 1
 
-                existing = SavedItem.query.filter_by(
-                    user_id=self.user.id, reddit_id=item["id"]
-                ).first()
+                existing = store.get_item(self.user.id, item["id"])
 
                 if existing:
                     if not full_sync:
@@ -130,9 +127,9 @@ class RedditSyncService:
 
             time.sleep(0.5)
 
-        self.user.last_sync_at = datetime.utcnow()
-        self.user.sync_in_progress = False
-        db.session.commit()
+        store.update_user(
+            self.user.id, last_sync_at=datetime.utcnow(), sync_in_progress=False
+        )
 
         return new_count, updated_count
 
@@ -140,49 +137,48 @@ class RedditSyncService:
         """Create a new SavedItem from Reddit data."""
         is_post = kind == "t3"
 
-        saved_item = SavedItem(
-            user_id=self.user.id,
-            reddit_id=item["id"],
-            reddit_fullname=item["name"],
-            item_type="post" if is_post else "comment",
-            subreddit=item["subreddit"],
-            author=item.get("author", "[deleted]"),
-            permalink=f"https://reddit.com{item['permalink']}",
-            score=int(float(item.get("score", 0) or 0)),
-            created_utc=datetime.utcfromtimestamp(item["created_utc"]),
-            category=categorize_subreddit(item["subreddit"]),
-        )
+        fields = {
+            "user_id": self.user.id,
+            "reddit_id": item["id"],
+            "reddit_fullname": item["name"],
+            "item_type": "post" if is_post else "comment",
+            "subreddit": item["subreddit"],
+            "author": item.get("author", "[deleted]"),
+            "permalink": f"https://reddit.com{item['permalink']}",
+            "score": int(float(item.get("score", 0) or 0)),
+            "created_utc": datetime.utcfromtimestamp(item["created_utc"]),
+            "category": categorize_subreddit(item["subreddit"]),
+        }
 
         if is_post:
-            saved_item.title = item.get("title")
-            saved_item.url = item.get("url")
             selftext = item.get("selftext") or ""
-            saved_item.selftext = selftext[:2000] if selftext else None
-            saved_item.is_self = item.get("is_self")
-            saved_item.num_comments = (
-                int(float(item.get("num_comments") or 0))
-                if item.get("num_comments") is not None
-                else None
+            fields.update(
+                title=item.get("title"),
+                url=item.get("url"),
+                selftext=selftext[:2000] if selftext else None,
+                is_self=item.get("is_self"),
+                num_comments=(
+                    int(float(item.get("num_comments") or 0))
+                    if item.get("num_comments") is not None
+                    else None
+                ),
             )
         else:
             body = item.get("body") or ""
-            saved_item.body = body[:2000] if body else None
-            saved_item.post_title = item.get("link_title")
+            fields.update(
+                body=body[:2000] if body else None, post_title=item.get("link_title")
+            )
 
-        db.session.add(saved_item)
-        db.session.commit()
+        store.insert_item(**fields)
 
-    def _update_item(self, existing: SavedItem, item: dict, kind: str):
-        """Update an existing SavedItem."""
-        existing.score = int(float(item.get("score", existing.score) or 0))
-        existing.synced_at = datetime.utcnow()
-
-        if kind == "t3":
-            nc = item.get("num_comments")
-            if nc is not None:
-                existing.num_comments = int(float(nc))
-
-        db.session.commit()
+    def _update_item(self, existing, item: dict, kind: str):
+        """Update an existing saved item."""
+        nc = item.get("num_comments") if kind == "t3" else None
+        store.touch_item(
+            existing,
+            int(float(item.get("score", existing.score) or 0)),
+            None if nc is None else int(float(nc)),
+        )
 
     def unsave_item(self, fullname: str) -> bool:
         """
@@ -217,7 +213,7 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     Returns:
         Dict with status and counts
     """
-    user = User.query.get(user_id)
+    user = store.get_user(user_id)
 
     if not user:
         return {"error": "User not found"}
@@ -230,7 +226,7 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
         return _run_sync(ledger, user, full_sync)
 
 
-def _run_sync(ledger, user: User, full_sync: bool) -> dict:
+def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
     """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
     run_id = None
 
@@ -241,8 +237,7 @@ def _run_sync(ledger, user: User, full_sync: bool) -> dict:
         return {"error": message}
 
     try:
-        user.sync_in_progress = True
-        db.session.commit()
+        store.update_user(user.id, sync_in_progress=True)
         run_id = runs.start(ledger, "manual")
 
         # Check if token needs refresh
@@ -272,9 +267,7 @@ def _run_sync(ledger, user: User, full_sync: bool) -> dict:
 
     finally:
         # Always clear the flag, even when a ledger write above raised.
-        db.session.rollback()
-        user.sync_in_progress = False
-        db.session.commit()
+        store.update_user(user.id, sync_in_progress=False)
 
 
 def unsave_user_item(user_id: int, item_id: str) -> dict:
@@ -288,13 +281,13 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
     Returns:
         Dict with status
     """
-    user = User.query.get(user_id)
+    user = store.get_user(user_id)
 
     if not user:
         return {"error": "User not found"}
 
     # Find the item
-    item = SavedItem.query.filter_by(user_id=user_id, reddit_id=item_id).first()
+    item = store.get_item(user_id, item_id)
     if not item:
         return {"error": "Item not found"}
 
@@ -311,8 +304,7 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
         sync_service.unsave_item(item.reddit_fullname)
 
         # Remove from local database
-        db.session.delete(item)
-        db.session.commit()
+        store.delete_item(item.id)
 
         return {"status": "success"}
 
