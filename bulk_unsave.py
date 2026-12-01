@@ -9,11 +9,10 @@ This script reads URLs from duplicates_to_unsave.md (or specified file)
 and unsaves them from Reddit using the existing webapp infrastructure.
 """
 
+import argparse
 import os
 import sys
-import re
 import time
-import argparse
 
 
 def extract_urls_from_markdown(filepath: str) -> list[str]:
@@ -21,17 +20,17 @@ def extract_urls_from_markdown(filepath: str) -> list[str]:
     urls = []
     in_code_block = False
 
-    with open(filepath, 'r') as f:
+    with open(filepath, "r") as f:
         for line in f:
             line = line.strip()
 
             # Track code blocks
-            if line.startswith('```'):
+            if line.startswith("```"):
                 in_code_block = not in_code_block
                 continue
 
             # Only extract URLs from code blocks (the quick unsave list)
-            if in_code_block and line.startswith('https://reddit.com/'):
+            if in_code_block and line.startswith("https://reddit.com/"):
                 urls.append(line)
 
     return urls
@@ -42,17 +41,23 @@ def normalize_permalink(url: str) -> str:
     # URLs in file: https://reddit.com/r/...
     # Database format: https://reddit.com/r/...
     # They should match, but let's normalize just in case
-    url = url.rstrip('/')
+    url = url.rstrip("/")
     return url
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Bulk unsave Reddit items')
-    parser.add_argument('--dry-run', action='store_true',
-                        help='Show what would be unsaved without actually doing it')
-    parser.add_argument('--file', default='duplicates_to_unsave.md',
-                        help='Markdown file with URLs to unsave')
-    parser.add_argument('--user', help='Reddit username (if multiple users in DB)')
+def main():  # pylint: disable=too-many-locals,too-many-statements  # one-off script
+    parser = argparse.ArgumentParser(description="Bulk unsave Reddit items")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be unsaved without actually doing it",
+    )
+    parser.add_argument(
+        "--file",
+        default="duplicates_to_unsave.md",
+        help="Markdown file with URLs to unsave",
+    )
+    parser.add_argument("--user", help="Reddit username (if multiple users in DB)")
     args = parser.parse_args()
 
     # Get the file path
@@ -82,10 +87,9 @@ def main():
     sys.path.insert(0, script_dir)
     os.chdir(script_dir)
 
-    from webapp import create_app
-    from webapp import store
-    from webapp.sync import RedditSyncService
+    from webapp import create_app, store
     from webapp.auth import refresh_access_token
+    from webapp.sync import RedditSyncService
 
     app = create_app()
 
@@ -94,7 +98,9 @@ def main():
         user = store.find_user(args.user)
 
         if not user:
-            print("Error: No user found in database. Please log in via the webapp first.")
+            print(
+                "Error: No user found in database. Please log in via the webapp first."
+            )
             sys.exit(1)
 
         print(f"Using user: {user.username}")
@@ -103,7 +109,9 @@ def main():
         if user.is_token_expired():
             print("Token expired, refreshing...")
             if not refresh_access_token(user):
-                print("Error: Could not refresh token. Please log in again via the webapp.")
+                print(
+                    "Error: Could not refresh token. Please log in again via the webapp."
+                )
                 sys.exit(1)
             print("Token refreshed successfully")
 
@@ -120,7 +128,7 @@ def main():
 
             # Find item in database
             item = store.find_item_by_permalink(
-                user.id, permalink.split('reddit.com')[-1]
+                user.id, permalink.split("reddit.com")[-1]
             )
 
             if not item:
@@ -135,20 +143,22 @@ def main():
                 # Remove from local database
                 store.delete_item(item.id)
 
-                print(f"[{i}/{len(urls)}] UNSAVED: {item.title or item.post_title or url}")
+                print(
+                    f"[{i}/{len(urls)}] UNSAVED: {item.title or item.post_title or url}"
+                )
                 success_count += 1
 
                 # Rate limiting - be gentle with Reddit API
                 time.sleep(0.5)
 
-            except Exception as e:
+            except Exception as e:  # pylint: disable=broad-exception-caught
                 print(f"[{i}/{len(urls)}] ERROR: {url} - {e}")
                 error_count += 1
 
         # Summary
-        print("\n" + "="*50)
+        print("\n" + "=" * 50)
         print("SUMMARY")
-        print("="*50)
+        print("=" * 50)
         print(f"Successfully unsaved: {success_count}")
         print(f"Not found in DB:      {not_found_count}")
         print(f"Errors:               {error_count}")

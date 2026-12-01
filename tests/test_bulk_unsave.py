@@ -49,10 +49,14 @@ def test_script_unsaves_and_removes_rows(tmp_path, monkeypatch, capsys):
         "https://reddit.com/r/homelab/comments/missing/title\n```\n"
     )
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("sys.argv", ["bulk_unsave.py", "--file", str(urls), "--user", "luke"])
+    monkeypatch.setattr(
+        "sys.argv", ["bulk_unsave.py", "--file", str(urls), "--user", "luke"]
+    )
     unsaved = []
     with (
-        patch.object(RedditSyncService, "unsave_item", lambda _s, name: unsaved.append(name)),
+        patch.object(
+            RedditSyncService, "unsave_item", lambda _s, name: unsaved.append(name)
+        ),
         patch("time.sleep"),
     ):
         _load().main()

@@ -218,7 +218,9 @@ def db_path(uri: str, instance_path: str) -> Path:
     if name in ("", ":memory:"):
         raise ValueError("DATABASE_URL names an in-memory database; it needs a file")
     if parse_qs(query).get("uri", [""])[-1]:
-        raise ValueError("DATABASE_URL with uri=true is not supported; give a plain file path")
+        raise ValueError(
+            "DATABASE_URL with uri=true is not supported; give a plain file path"
+        )
     path = Path(name)
     if not path.is_absolute():
         Path(instance_path).mkdir(parents=True, exist_ok=True)
