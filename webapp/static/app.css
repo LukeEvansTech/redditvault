@@ -1,6 +1,17 @@
 /* Redditvault's own layout: entries, chips, pager, notices. Colours, sizes and radii are the
  * tokens of the shared style sheet at /design/app.css. */
 
+/* The page colour fills the window on a short page too, not only where content ends. */
+html {
+  min-height: 100%;
+  background: var(--color-paper);
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 .entries {
   display: grid;
   gap: var(--space-sm);

@@ -14,10 +14,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from tests import legacy_models as old
 from webapp import store
 from webapp.app import create_app
-
-from tests import legacy_models as old
 
 TABLES = ("users", "api_keys", "saved_items")
 HASH = hashlib.sha256(b"raw-key").hexdigest()

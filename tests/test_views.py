@@ -67,6 +67,15 @@ def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
     )
 
 
+def test_comment_without_a_parent_title_never_prints_none(client, user):
+    fields = _fields(user, "c1")
+    fields.update(item_type="comment", title=None, body="a reply")
+    store.insert_item(**fields)
+    html = client.get("/").text
+    assert "None" not in html
+    assert ">Comment</a>" in html
+
+
 def test_notes_are_shown(client, user, saved_item):
     store.set_state(
         user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"}

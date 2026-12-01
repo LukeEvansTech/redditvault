@@ -1,10 +1,12 @@
 # RedditVault
 
-Browse and organize your Reddit saved items on the shared Redditvault design, light and dark.
+Browse and organize your Reddit saved items on the shared Redditvault design,
+light and dark.
 
 ## Features
 
-- **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway signs you in
+- **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway
+  signs you in
 - **Auto-sync** - Pulls all your saved posts and comments
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
@@ -15,7 +17,7 @@ Browse and organize your Reddit saved items on the shared Redditvault design, li
 
 ### Prerequisites
 
-1. Create a Reddit app at https://www.reddit.com/prefs/apps
+1. Create a Reddit app at <https://www.reddit.com/prefs/apps>
    - Type: **web app**
    - Redirect URI: `http://localhost:5050/auth/callback`
 
@@ -54,13 +56,13 @@ services:
 
 ## Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `REDDIT_CLIENT_ID` | Yes | Reddit app client ID |
-| `REDDIT_CLIENT_SECRET` | Yes | Reddit app client secret |
-| `REDDIT_REDIRECT_URI` | Yes | OAuth callback URL |
-| `SECRET_KEY` | Yes | Signs the OAuth state cookie (generate with `openssl rand -hex 32`) |
-| `DATABASE_URL` | No | SQLite path (default: `sqlite:////data/reddit_saved.db`) |
+- `REDDIT_CLIENT_ID`: Reddit app client ID. Required: Yes.
+- `REDDIT_CLIENT_SECRET`: Reddit app client secret. Required: Yes.
+- `REDDIT_REDIRECT_URI`: OAuth callback URL. Required: Yes.
+- `SECRET_KEY`: Signs the OAuth state cookie (generate with
+  `openssl rand -hex 32`). Required: Yes.
+- `DATABASE_URL`: SQLite path (default: `sqlite:////data/reddit_saved.db`).
+  Required: No.
 
 ## Development
 
