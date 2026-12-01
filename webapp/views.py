@@ -1,70 +1,242 @@
-"""Web view routes for browsing Reddit saved items."""
+"""Pages. The cluster gateway signs the person in, so a page only needs the vault's one account;
+Reddit is connected through ``/auth/login`` for tokens."""
 
-from flask import Blueprint, render_template, request
-from flask_login import current_user, login_required
+import os
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
 
 from . import store
+from .api_auth import browser_guard, generate_api_key
+from .auth import flash
+from .sync import sync_running, sync_user_items, unsave_user_item
 
-views_bp = Blueprint("views", __name__)
+router = APIRouter(dependencies=[Depends(browser_guard)])
+PER_PAGE = 20
 
 
-@views_bp.route("/")
-def index():
-    """Home page with paginated recent items and subreddit nav."""
-    if not current_user.is_authenticated:
-        return render_template("login.html")
+def ago(stamp: datetime | None) -> str:
+    """A UTC time as 'just now', '5 min ago', '3 h ago' or '4 days ago'."""
+    if not stamp:
+        return "never"
+    mins = int((datetime.utcnow() - stamp).total_seconds() // 60)
+    if mins < 1:
+        return "just now"
+    if mins < 60:
+        return f"{mins} min ago"
+    if mins < 60 * 36:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
 
-    per_page = 20
 
-    page = request.args.get("page", 1, type=int)
-    current_subreddit = request.args.get("subreddit", None)
+def href(request: Request, **params) -> str:
+    """This page's path with some query parameters set; None removes one."""
+    query = {k: v for k, v in request.query_params.items() if k not in params}
+    query.update({k: v for k, v in params.items() if v is not None})
+    return request.url.path + ("?" + urlencode(query) if query else "")
 
-    subreddits = store.subreddit_counts(current_user.id)
-    pagination = store.items_page(current_user.id, current_subreddit, page, per_page)
 
-    return render_template(
+def back(target: str) -> str:
+    """Where a form sends the browser afterwards: a path on this site, never another host."""
+    ok = target.startswith("/") and not target.startswith(("//", "/\\"))
+    return target if ok else "/"
+
+
+def render(request: Request, template: str, nav: str, **ctx):
+    """One page on the shared base; queued notices show once."""
+    notices = request.session.pop("flash", [])
+    user = store.find_user()
+    context = {
+        "nav": nav,
+        "user": user,
+        "notices": notices,
+        "version": os.environ.get("APP_VERSION", "dev"),
+        "href": lambda **p: href(request, **p),
+        "here": request.url.path
+        + (f"?{request.url.query}" if request.url.query else ""),
+    }
+    return templates.TemplateResponse(request, template, context | ctx)
+
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+templates.env.filters["ago"] = ago
+
+
+@router.get("/", response_class=HTMLResponse)
+def index(
+    request: Request, subreddit: str | None = None, page: int = 1, archived: int = 0
+):
+    """Home: the categories, and the saved items newest first."""
+    user = store.find_user()
+    if user is None:
+        return render(request, "connect.html", "saved")
+    show = bool(archived)
+    pagination = store.items_page(user.id, subreddit, page, PER_PAGE, show)
+    if (
+        pagination.page > pagination.pages > 0
+    ):  # the last item of a page was just archived
+        pagination = store.items_page(
+            user.id, subreddit, pagination.pages, PER_PAGE, show
+        )
+    return render(
+        request,
         "index.html",
-        items=pagination.items,
+        "saved",
+        categories=store.category_counts(user.id, show),
+        subreddits=store.subreddit_counts(user.id, show),
         pagination=pagination,
-        subreddits=subreddits,
-        current_subreddit=current_subreddit,
-        total=pagination.total,
+        current_subreddit=subreddit,
+        show_archived=show,
     )
 
 
-@views_bp.route("/category/<name>")
-@login_required
-def category(name):
-    """View items in a category."""
-    filter_type = request.args.get("type", "all")
-    filter_status = request.args.get("status", "all")
-    search_text = request.args.get("q", "").lower()
-
+@router.get("/category/{name}", response_class=HTMLResponse)
+def category(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    request: Request,
+    name: str,
+    type: str = "all",  # pylint: disable=redefined-builtin  # the query parameter's name
+    status: str = "all",
+    q: str = "",
+    archived: int = 0,
+):
+    """One category, all items."""
+    user = store.find_user()
+    if user is None:
+        return RedirectResponse("/", status_code=302)
     total, items, subreddits = store.category_items(
-        current_user.id, name, filter_type, filter_status, search_text
+        user.id, name, type, status, q.lower(), bool(archived)
     )
-
-    return render_template(
+    return render(
+        request,
         "category.html",
+        "saved",
         name=name,
         items=items,
         total=total,
         subreddits=subreddits,
-        filter_type=filter_type,
-        filter_status=filter_status,
-        search=search_text,
+        filter_type=type,
+        filter_status=status,
+        search=q.lower(),
+        show_archived=bool(archived),
     )
 
 
-@views_bp.route("/search")
-@login_required
-def search():
+@router.get("/search", response_class=HTMLResponse)
+def search(request: Request, q: str = "", archived: int = 0):
     """Search across all items."""
-    query_str = request.args.get("q", "").lower()
+    user = store.find_user()
+    if user is None:
+        return RedirectResponse("/", status_code=302)
+    query = q.lower()
+    total, items = (
+        store.search_items(user.id, query, archived=bool(archived))
+        if query
+        else (0, [])
+    )
+    return render(
+        request,
+        "search.html",
+        "saved",
+        items=items,
+        query=query,
+        total=total,
+        show_archived=bool(archived),
+    )
 
-    if not query_str:
-        return render_template("search.html", items=[], query="", total=0)
 
-    total, items = store.search_items(current_user.id, query_str)
+def _owner() -> store.User:
+    user = store.find_user()
+    if user is None:
+        raise HTTPException(409, "Connect Reddit first")
+    return user
 
-    return render_template("search.html", items=items, query=query_str, total=total)
+
+@router.post("/item/{item_id}/review")
+def review(item_id: str, next: str = Form("/")):  # pylint: disable=redefined-builtin
+    """Flip an item between reviewed and not."""
+    user = _owner()
+    item = store.get_item(user.id, item_id)
+    if item is None:
+        raise HTTPException(404)
+    store.set_state(user.id, item_id, {"reviewed": not item.reviewed})
+    return RedirectResponse(back(next), status_code=303)
+
+
+@router.post("/item/{item_id}/unsave")
+def unsave(
+    request: Request,
+    item_id: str,
+    next: str = Form("/"),  # pylint: disable=redefined-builtin
+):
+    """Unsave on Reddit; the row stays here, archived."""
+    result = unsave_user_item(_owner().id, item_id)
+    if "error" in result:
+        flash(request, f"Unsave failed: {result['error']}", "error")
+    else:
+        flash(request, "Unsaved on Reddit. Kept here as archived.", "ok")
+    return RedirectResponse(back(next), status_code=303)
+
+
+@router.post("/sync")
+def sync(request: Request):
+    """Sync now: the same incremental sync the daily job runs."""
+    user = _owner()
+    if sync_running():
+        flash(request, "A sync is already running.", "info")
+    else:
+        result = sync_user_items(user.id)
+        if "error" in result:
+            flash(request, f"Sync failed: {result['error']}", "error")
+        else:
+            flash(
+                request,
+                f"Synced: {result['new_items']} new, {result['updated_items']} updated.",
+                "ok",
+            )
+    return RedirectResponse("/", status_code=303)
+
+
+@router.get("/settings/api-keys", response_class=HTMLResponse)
+def api_keys_page(request: Request):
+    """The API keys the sync job and scripts use."""
+    user = store.find_user()
+    if user is None:
+        return RedirectResponse("/", status_code=302)
+    return render(
+        request,
+        "api_keys.html",
+        "keys",
+        keys=store.list_api_keys(user.id),
+        new_key=None,
+    )
+
+
+@router.post("/settings/api-keys", response_class=HTMLResponse)
+def create_key(request: Request, name: str = Form("")):
+    """Make a key and show it once on the page that answers."""
+    user = _owner()
+    if not name.strip():
+        flash(request, "Give the key a name.", "error")
+        return RedirectResponse("/settings/api-keys", status_code=303)
+    raw_key, key_hash = generate_api_key()
+    store.create_api_key(user.id, key_hash, name.strip())
+    return render(
+        request,
+        "api_keys.html",
+        "keys",
+        keys=store.list_api_keys(user.id),
+        new_key=raw_key,
+    )
+
+
+@router.post("/settings/api-keys/{key_id}/revoke")
+def revoke_key(request: Request, key_id: int):
+    """Revoke a key."""
+    if not store.revoke_api_key(_owner().id, key_id):
+        raise HTTPException(404)
+    flash(request, "Key revoked.", "ok")
+    return RedirectResponse("/settings/api-keys", status_code=303)

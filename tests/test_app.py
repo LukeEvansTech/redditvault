@@ -10,33 +10,40 @@ from webapp.ledger import open_ledger
 def test_create_app(config):
     """The factory builds an app from the given config."""
     app = create_app(config)
-    assert app is not None
-    assert app.config["TESTING"] is True
+    assert app.config["SECRET_KEY"] == "test-secret-key"
 
 
-def test_create_app_has_blueprints(config):
-    """All three blueprints are registered."""
-    app = create_app(config)
-    blueprint_names = list(app.blueprints.keys())
-    assert "auth" in blueprint_names
-    assert "views" in blueprint_names
-    assert "api" in blueprint_names
+def test_the_routes_the_cluster_and_reddit_depend_on_exist(client):
+    """The CronJob posts /api/sync, Reddit redirects to /auth/callback, kubelet reads /health:
+    each answers as its own route, not with a 404."""
+    assert (
+        client.post("/api/sync", json={}).status_code == 401
+    )  # there, and wants its key
+    assert client.get("/auth/callback").status_code == 302
+    assert client.get("/health").status_code == 200
+
+
+def test_app_by_name_for_a_server(tmp_path, monkeypatch):
+    """``webapp.app:app`` is built on first use, from the environment."""
+    import webapp.app as module  # pylint: disable=import-outside-toplevel
+
+    monkeypatch.setattr(module.Config, "DATABASE_URI", f"sqlite:///{tmp_path}/v.db")
+    assert module.app.title == "redditvault"
 
 
 def test_health_and_metrics_need_no_login(client):
     """A scraper has no session, so both routes answer without one."""
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.get_json()["ok"] is True
+    assert health.json()["ok"] is True
     metrics = client.get("/metrics")
     assert metrics.status_code == 200
     assert "redditvault_last_success_timestamp_seconds 0\n" in metrics.text
 
 
-def test_other_routes_still_need_login(client):
-    """Only the two new routes are exempt."""
-    assert client.get("/category/x").status_code == 302
-    assert client.get("/api/stats").status_code in (302, 401)
+def test_api_routes_still_need_a_key(client):
+    """/health and /metrics are open; the JSON API is not."""
+    assert client.get("/api/stats").status_code == 401
 
 
 def test_metrics_gauges_and_last_success(app, saved_item, client):

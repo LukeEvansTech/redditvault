@@ -1,21 +1,37 @@
 # RedditVault
 
-Browse and organize your Reddit saved items with a modern glassmorphism UI.
+Browse and organize your Reddit saved items on the shared Redditvault design,
+light and dark.
 
 ## Features
 
-- **Reddit OAuth Login** - No passwords, just click to authenticate
+- **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway
+  signs you in
 - **Auto-sync** - Pulls all your saved posts and comments
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
 - **Search** - Find anything across all your saves
-- **Glassmorphism UI** - Modern frosted glass design
+- **Shared design** - The same look as the other apps, with no CDN
+
+## Access
+
+The app has no sign-in of its own. Reach it only through an authenticating
+gateway, or on localhost. The Docker examples below publish the port on
+127.0.0.1 only; do not change that to a public address, because anyone who can
+reach the port can read your saved items and create API keys.
+
+The pages and the key routes also refuse any `Host` header that is not an
+allowed host, which stops a hostile name that resolves to your machine from
+reading the vault. By default the allowed hosts are `localhost`, `127.0.0.1`,
+`[::1]` and the host of `REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a
+comma-separated list of hostnames (no ports) to replace that list. `/health`,
+`/metrics` and the API-key routes accept any host.
 
 ## Quick Start
 
 ### Prerequisites
 
-1. Create a Reddit app at https://www.reddit.com/prefs/apps
+1. Create a Reddit app at <https://www.reddit.com/prefs/apps>
    - Type: **web app**
    - Redirect URI: `http://localhost:5050/auth/callback`
 
@@ -25,7 +41,7 @@ Browse and organize your Reddit saved items with a modern glassmorphism UI.
 
 ```bash
 docker run -d \
-  -p 5050:5000 \
+  -p 127.0.0.1:5050:5000 \
   -v redditvault-data:/data \
   -e REDDIT_CLIENT_ID=your_client_id \
   -e REDDIT_CLIENT_SECRET=your_client_secret \
@@ -41,7 +57,7 @@ services:
   redditvault:
     image: ghcr.io/lukeevantech/redditvault:latest
     ports:
-      - "5050:5000"
+      - "127.0.0.1:5050:5000"
     volumes:
       - ./data:/data
     environment:
@@ -54,13 +70,13 @@ services:
 
 ## Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `REDDIT_CLIENT_ID` | Yes | Reddit app client ID |
-| `REDDIT_CLIENT_SECRET` | Yes | Reddit app client secret |
-| `REDDIT_REDIRECT_URI` | Yes | OAuth callback URL |
-| `SECRET_KEY` | Yes | Flask secret key (generate with `openssl rand -hex 32`) |
-| `DATABASE_URL` | No | SQLite path (default: `sqlite:////data/reddit_saved.db`) |
+- `REDDIT_CLIENT_ID`: Reddit app client ID. Required: Yes.
+- `REDDIT_CLIENT_SECRET`: Reddit app client secret. Required: Yes.
+- `REDDIT_REDIRECT_URI`: OAuth callback URL. Required: Yes.
+- `SECRET_KEY`: Signs the OAuth state cookie (generate with
+  `openssl rand -hex 32`). Required: Yes.
+- `DATABASE_URL`: SQLite path (default: `sqlite:////data/reddit_saved.db`).
+  Required: No.
 
 ## Development
 

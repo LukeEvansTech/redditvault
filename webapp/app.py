@@ -2,55 +2,81 @@
 """Web UI for browsing Reddit saved items."""
 
 import os
+from contextlib import contextmanager
+from pathlib import Path
 
-from fieldkit import metrics, runs
-from flask import Flask, jsonify
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from fieldkit import design, metrics, runs
+from starlette.middleware.sessions import SessionMiddleware
 
-from .api import api_bp
-from .auth import auth_bp
+from . import api, auth, runtime, views
+from .api_auth import ApiError
 from .config import Config
-from .extensions import login_manager
 from .ledger import open_ledger
-from .store import get_user, item_counts, open_db
-from .views import views_bp
+from .store import item_counts, open_db
 
 
-def create_app(config_class=Config):
+class VaultApp(FastAPI):
+    """The FastAPI app, plus the Flask habits the scripts outside the web app still have:
+    ``app.config`` and ``with create_app().app_context():`` around a call into ``webapp.sync``.
+    """
+
+    config: dict
+
+    @contextmanager
+    def app_context(self):
+        """Nothing to push: ``create_app`` already set the settings and the database."""
+        yield self
+
+
+def create_app(config_class=Config) -> VaultApp:
     """Application factory."""
-    # pylint: disable=redefined-outer-name  # gunicorn's module-level app
-    app = Flask(__name__)
-    app.config.from_object(config_class)
+    settings = {k: getattr(config_class, k) for k in dir(config_class) if k.isupper()}
+    runtime.config = settings
+    runtime.db = open_db(settings["DATABASE_URI"], str(runtime.INSTANCE_PATH))
 
-    # Initialize extensions
-    app.extensions["vault_db"] = open_db(app.config["DATABASE_URI"], app.instance_path)
-    login_manager.init_app(app)
+    app = VaultApp(title="redditvault", docs_url=None, redoc_url=None, openapi_url=None)
+    app.config = settings
+    app.state.db = runtime.db
+    # The session only carries the short OAuth state and queued notices.
+    app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
+    app.mount(
+        "/static",
+        StaticFiles(directory=Path(__file__).parent / "static"),
+        name="static",
+    )
+    design.mount(app)
 
-    @login_manager.user_loader
-    def load_user(user_id):
-        return get_user(int(user_id))
+    @app.exception_handler(ApiError)
+    def api_error(_request: Request, exc: ApiError):
+        return JSONResponse({"error": exc.message}, status_code=exc.status)
 
-    # Register blueprints
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(views_bp)
-    app.register_blueprint(api_bp)
+    app.include_router(auth.router)
+    app.include_router(views.router)
+    app.include_router(api.router)
 
-    # No @login_required here: a Prometheus scraper and a kubelet probe have no session.
+    # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     @app.get("/health")
     def health():
-        return jsonify(metrics.health(os.environ.get("APP_VERSION", "dev")))
+        return metrics.health(os.environ.get("APP_VERSION", "dev"))
 
     @app.get("/metrics")
     def prometheus_metrics():
         body = metrics.render(
             "redditvault", runs.last_success(open_ledger()), item_counts()
         )
-        return body, 200, {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"}
+        return PlainTextResponse(
+            body, media_type="text/plain; version=0.0.4; charset=utf-8"
+        )
 
     return app
 
 
-# For gunicorn: create_app() returns the app
-app = create_app()
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=os.environ.get("FLASK_DEBUG", "0") == "1")
+def __getattr__(name: str):
+    """``webapp.app:app`` for a server that wants the app by name: built on first use, so
+    importing this module (tests do) opens no database."""
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

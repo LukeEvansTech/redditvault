@@ -17,12 +17,12 @@ def main(argv: list[str] | None = None) -> int:
     sync.add_argument("--full", action="store_true", help="update items already stored")
     args = parser.parse_args(argv)
 
-    with create_app().app_context():
-        user = store.find_user()
-        if user is None:
-            print("No user in the database: connect Reddit through the web app first.")
-            return 1
-        result = sync_user_items(user.id, args.full)
+    create_app()
+    user = store.find_user()
+    if user is None:
+        print("No user in the database: connect Reddit through the web app first.")
+        return 1
+    result = sync_user_items(user.id, args.full)
     print(json.dumps(result))
     return 1 if "error" in result else 0
 

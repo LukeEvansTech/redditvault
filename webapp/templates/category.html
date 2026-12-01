@@ -1,128 +1,36 @@
 {% extends "base.html" %}
+{% from "_entry.html" import entry, archive_toggle %}
+{% block title %}{{ name }}{% endblock %}
+{% block main %}
+<p><a href="/">Back to saved</a></p>
+<h1>{{ name }}</h1>
+<p class="muted"><span class="num">{{ items | length }}</span> of <span class="num">{{ total }}</span> items shown</p>
 
-{% block title %}{{ name }} - RedditVault{% endblock %}
+<form class="filters" method="get">
+  <label><span>Type</span>
+    <select class="input" name="type">
+      <option value="all" {{ 'selected' if filter_type == 'all' }}>All</option>
+      <option value="post" {{ 'selected' if filter_type == 'post' }}>Posts</option>
+      <option value="comment" {{ 'selected' if filter_type == 'comment' }}>Comments</option>
+    </select></label>
+  <label><span>Status</span>
+    <select class="input" name="status">
+      <option value="all" {{ 'selected' if filter_status == 'all' }}>All</option>
+      <option value="unreviewed" {{ 'selected' if filter_status == 'unreviewed' }}>Unreviewed</option>
+      <option value="reviewed" {{ 'selected' if filter_status == 'reviewed' }}>Reviewed</option>
+    </select></label>
+  <label class="grow"><span>Search in category</span>
+    <input class="input" type="search" name="q" value="{{ search }}"></label>
+  {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
+  <button class="btn" type="submit">Filter</button>
+  {{ archive_toggle(show_archived, href) }}
+</form>
 
-{% block content %}
-<div class="mb-6">
-    <a href="/" class="text-cyan-500 hover:text-cyan-400 text-sm transition-colors">
-        <span class="mr-1">&larr;</span> Back to home
-    </a>
-    <h1 class="text-2xl font-bold mt-2 text-white">
-        {{ name }}
-    </h1>
-    <p class="text-gray-400">{{ items|length }} of {{ total }} items shown</p>
-</div>
+{% if subreddits %}<ul class="chips">{% for sub in subreddits %}<li><span class="chip">r/{{ sub }}</span></li>{% endfor %}</ul>{% endif %}
 
-<!-- Filters -->
-<div class="card rounded-xl p-4 mb-6">
-    <form method="GET" class="flex flex-wrap gap-4 items-end">
-        <div>
-            <label class="block text-sm text-gray-400 mb-1">Type</label>
-            <select name="type" class="select-dark rounded px-3 py-1.5 text-sm">
-                <option value="all" {% if filter_type == 'all' %}selected{% endif %}>All</option>
-                <option value="post" {% if filter_type == 'post' %}selected{% endif %}>Posts</option>
-                <option value="comment" {% if filter_type == 'comment' %}selected{% endif %}>Comments</option>
-            </select>
-        </div>
-        <div>
-            <label class="block text-sm text-gray-400 mb-1">Status</label>
-            <select name="status" class="select-dark rounded px-3 py-1.5 text-sm">
-                <option value="all" {% if filter_status == 'all' %}selected{% endif %}>All</option>
-                <option value="unreviewed" {% if filter_status == 'unreviewed' %}selected{% endif %}>Unreviewed</option>
-                <option value="reviewed" {% if filter_status == 'reviewed' %}selected{% endif %}>Reviewed</option>
-            </select>
-        </div>
-        <div class="flex-1">
-            <label class="block text-sm text-gray-400 mb-1">Search in category</label>
-            <input type="text" name="q" value="{{ search }}"
-                   class="input-dark w-full rounded px-3 py-1.5 text-sm">
-        </div>
-        <button type="submit" class="btn-primary px-4 py-1.5 rounded text-sm">
-            Filter
-        </button>
-    </form>
-</div>
-
-<!-- Subreddits quick nav -->
-<div class="mb-6 flex flex-wrap gap-2">
-    {% for sub in subreddits %}
-    <span class="subreddit-tag rounded px-2 py-1 text-xs text-gray-400">
-        r/{{ sub }}
-    </span>
-    {% endfor %}
-</div>
-
-<!-- Items -->
-<div class="space-y-4">
-    {% for item in items %}
-    <div class="item-card rounded-xl p-4 {% if item.reviewed %}reviewed{% endif %}">
-        <div class="flex justify-between items-start gap-4">
-            <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 mb-2">
-                    <span class="text-xs px-2.5 py-0.5 rounded-full font-medium {% if item.item_type == 'post' %}badge-post{% else %}badge-comment{% endif %}">
-                        {{ item.item_type }}
-                    </span>
-                    <span class="text-sm text-cyan-500">r/{{ item.subreddit }}</span>
-                    <span class="text-xs text-gray-500">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
-                    <span class="text-xs text-gray-500">{{ item.score }} pts</span>
-                </div>
-
-                {% if item.item_type == 'post' %}
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="text-lg font-medium hover:text-cyan-400 block truncate transition-colors">
-                    {{ item.title }}
-                </a>
-                {% if item.selftext %}
-                <p class="text-gray-400 text-sm mt-2 line-clamp-2">{{ item.selftext[:200] }}{% if item.selftext|length > 200 %}...{% endif %}</p>
-                {% elif not item.is_self %}
-                <p class="text-gray-500 text-sm mt-1 truncate flex items-center gap-1">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
-                    </svg>
-                    {{ item.url }}
-                </p>
-                {% endif %}
-                {% else %}
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="text-lg font-medium hover:text-cyan-400 block truncate transition-colors">
-                    Comment on: {{ item.post_title }}
-                </a>
-                {% if item.body %}
-                <p class="text-gray-400 text-sm mt-2 line-clamp-2">{{ item.body[:200] }}{% if item.body|length > 200 %}...{% endif %}</p>
-                {% endif %}
-                {% endif %}
-
-                <p class="text-xs text-gray-500 mt-2">by u/{{ item.author }}</p>
-            </div>
-
-            <div class="flex flex-col gap-2">
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="bg-dark-700 border border-dark-600 px-3 py-1.5 rounded text-sm text-center hover:border-cyan-600 transition-colors">
-                    Open
-                </a>
-                <button onclick="toggleReviewed('{{ item.reddit_id }}', this)"
-                        data-reviewed="{{ 'true' if item.reviewed else 'false' }}"
-                        class="btn-reviewed px-3 py-1.5 rounded text-sm {% if item.reviewed %}active{% endif %}">
-                    {% if item.reviewed %}Reviewed{% else %}Mark Reviewed{% endif %}
-                </button>
-                <button onclick="unsaveItem('{{ item.reddit_id }}', this)"
-                        class="btn-unsave px-3 py-1.5 rounded text-sm">
-                    Unsave
-                </button>
-            </div>
-        </div>
-    </div>
-    {% endfor %}
-</div>
-
-{% if not items %}
-<div class="text-center py-12">
-    <div class="card inline-block rounded-2xl p-8">
-        <svg class="w-12 h-12 mx-auto text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
-        <p class="text-gray-500">No items match your filters</p>
-    </div>
-</div>
+{% if items %}
+<ul class="entries">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
+{% else %}
+<div class="panel"><div class="state"><p class="muted">No items match these filters.</p></div></div>
 {% endif %}
 {% endblock %}

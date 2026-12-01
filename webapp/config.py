@@ -1,17 +1,19 @@
-"""Flask application configuration."""
+"""Application configuration."""
 
 import os
-from datetime import timedelta
 
 
-class Config:
+class Config:  # pylint: disable=too-few-public-methods
     """Application configuration from environment variables."""
 
-    # Flask
-    SECRET_KEY = os.environ.get("SECRET_KEY") or os.urandom(32)
+    # Signs the session cookie that carries the OAuth state
+    SECRET_KEY = os.environ.get("SECRET_KEY") or os.urandom(32).hex()
 
     # Database
     DATABASE_URI = os.environ.get("DATABASE_URL") or "sqlite:///reddit_saved.db"
+
+    # Hosts the pages answer to, comma-separated; empty means localhost and the redirect host
+    ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "")
 
     # Reddit OAuth
     REDDIT_CLIENT_ID = os.environ.get("REDDIT_CLIENT_ID")
@@ -21,9 +23,3 @@ class Config:
     )
     REDDIT_USER_AGENT = os.environ.get("REDDIT_USER_AGENT", "RedditSavedViewer/1.0")
     REDDIT_SCOPES = ("identity", "history", "read", "save")
-
-    # Session
-    PERMANENT_SESSION_LIFETIME = timedelta(days=30)
-
-    # Redis/Dragonfly for RQ
-    REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")

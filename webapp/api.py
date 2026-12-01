@@ -1,151 +1,122 @@
-"""API routes for programmatic access to saved items."""
+"""JSON routes: the API-key routes the sync CronJob calls, and the key management the page uses."""
 
-from flask import Blueprint, abort, g, jsonify, request
-from flask_login import current_user, login_required
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.responses import JSONResponse
 
 from . import store
-from .api_auth import api_auth_required, generate_api_key
+from .api_auth import ApiError, api_user, browser_guard, generate_api_key
 
-api_bp = Blueprint("api", __name__)
-
-
-@api_bp.route("/api/item/<item_id>/state", methods=["POST"])
-@api_auth_required
-def update_item_state(item_id):
-    """Update item state (reviewed, notes, etc.)."""
-    if store.get_item(g.api_user.id, item_id) is None:
-        abort(404)
-
-    item = store.set_state(g.api_user.id, item_id, request.json)
-
-    return jsonify(
-        {
-            "success": True,
-            "state": {
-                "reviewed": item.reviewed,
-                "archived": item.archived,
-                "notes": item.notes,
-            },
-        }
-    )
+router = APIRouter()
 
 
-@api_bp.route("/api/stats")
-@api_auth_required
-def stats():
+@router.post("/api/item/{item_id}/state")
+def update_item_state(
+    item_id: str, state: dict = Body(...), user: store.User = Depends(api_user)
+):
+    """Update item state (reviewed, notes, archived)."""
+    if store.get_item(user.id, item_id) is None:
+        raise HTTPException(404)
+
+    item = store.set_state(user.id, item_id, state)
+    assert item is not None  # checked above
+
+    return {
+        "success": True,
+        "state": {
+            "reviewed": item.reviewed,
+            "archived": item.archived,
+            "notes": item.notes,
+        },
+    }
+
+
+@router.get("/api/stats")
+def stats(user: store.User = Depends(api_user)):
     """Get statistics."""
-    counts = store.user_stats(g.api_user.id)
-
-    return jsonify(
-        {
-            **counts,
-            "last_sync": (
-                g.api_user.last_sync_at.isoformat() if g.api_user.last_sync_at else None
-            ),
-            "sync_in_progress": g.api_user.sync_in_progress,
-        }
-    )
+    return {
+        **store.user_stats(user.id),
+        "last_sync": user.last_sync_at.isoformat() if user.last_sync_at else None,
+        "sync_in_progress": user.sync_in_progress,
+    }
 
 
-@api_bp.route("/api/sync", methods=["POST"])
-@api_auth_required
-def trigger_sync():
+@router.post("/api/sync")
+def trigger_sync(body: dict | None = Body(None), user: store.User = Depends(api_user)):
     """Trigger a sync of saved items."""
-    from .sync import sync_running, sync_user_items
+    from .sync import (  # pylint: disable=import-outside-toplevel
+        sync_running,
+        sync_user_items,
+    )
 
     if sync_running():
-        return jsonify({"error": "Sync already in progress"}), 409
+        return JSONResponse({"error": "Sync already in progress"}, status_code=409)
 
-    full_sync = request.json.get("full", False) if request.json else False
-
-    result = sync_user_items(g.api_user.id, full_sync)
-
-    return jsonify(result)
+    return sync_user_items(user.id, bool(body and body.get("full", False)))
 
 
-@api_bp.route("/api/item/<item_id>/unsave", methods=["POST"])
-@api_auth_required
-def unsave_item(item_id):
-    """Unsave an item from Reddit and remove from local database."""
-    from .sync import unsave_user_item
+@router.post("/api/item/{item_id}/unsave")
+def unsave_item(item_id: str, user: store.User = Depends(api_user)):
+    """Unsave an item on Reddit and mark the local row archived."""
+    from .sync import unsave_user_item  # pylint: disable=import-outside-toplevel
 
-    result = unsave_user_item(g.api_user.id, item_id)
-
-    if "error" in result:
-        return jsonify(result), 400
-
-    return jsonify(result)
+    result = unsave_user_item(user.id, item_id)
+    return JSONResponse(result, status_code=400 if "error" in result else 200)
 
 
-@api_bp.route("/api/sync/status")
-@api_auth_required
-def sync_status():
+@router.get("/api/sync/status")
+def sync_status(user: store.User = Depends(api_user)):
     """Get current sync status."""
-    return jsonify(
-        {
-            "sync_in_progress": g.api_user.sync_in_progress,
-            "last_sync": (
-                g.api_user.last_sync_at.isoformat() if g.api_user.last_sync_at else None
-            ),
-        }
-    )
+    return {
+        "sync_in_progress": user.sync_in_progress,
+        "last_sync": user.last_sync_at.isoformat() if user.last_sync_at else None,
+    }
 
 
-@api_bp.route("/settings/api-keys")
-@login_required
-def api_keys_page():
-    """API keys management page."""
-    from flask import render_template
+def _owner() -> store.User:
+    """The vault's one account. The key routes are the page's: the gateway signs the person in."""
+    user = store.find_user()
+    if user is None:
+        raise ApiError(409, "Connect Reddit first")
+    return user
 
-    return render_template("api_keys.html", keys=store.list_api_keys(current_user.id))
 
-
-@api_bp.route("/api/keys", methods=["POST"])
-@login_required
-def create_api_key():
+@router.post("/api/keys", dependencies=[Depends(browser_guard)])
+def create_api_key(body: dict | None = Body(None)):
     """Create a new API key."""
-    data = request.json or {}
-    name = data.get("name", "").strip()
+    user = _owner()
+    name = ((body or {}).get("name") or "").strip()
     if not name:
-        return jsonify({"error": "Key name is required"}), 400
+        return JSONResponse({"error": "Key name is required"}, status_code=400)
 
     raw_key, key_hash = generate_api_key()
+    api_key = store.create_api_key(user.id, key_hash, name)
 
-    api_key = store.create_api_key(current_user.id, key_hash, name)
-
-    return jsonify(
-        {
-            "id": api_key.id,
-            "name": api_key.name,
-            "key": raw_key,
-            "created_at": api_key.created_at.isoformat(),
-        }
-    )
+    return {
+        "id": api_key.id,
+        "name": api_key.name,
+        "key": raw_key,
+        "created_at": api_key.created_at.isoformat(),
+    }
 
 
-@api_bp.route("/api/keys", methods=["GET"])
-@login_required
+@router.get("/api/keys", dependencies=[Depends(browser_guard)])
 def list_api_keys():
-    """List user's API keys (masked)."""
-    keys = store.list_api_keys(current_user.id)
-    return jsonify(
-        [
-            {
-                "id": k.id,
-                "name": k.name,
-                "created_at": k.created_at.isoformat(),
-                "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
-                "is_active": k.is_active,
-            }
-            for k in keys
-        ]
-    )
+    """List the account's API keys (masked)."""
+    return [
+        {
+            "id": k.id,
+            "name": k.name,
+            "created_at": k.created_at.isoformat(),
+            "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
+            "is_active": k.is_active,
+        }
+        for k in store.list_api_keys(_owner().id)
+    ]
 
 
-@api_bp.route("/api/keys/<int:key_id>", methods=["DELETE"])
-@login_required
-def revoke_api_key(key_id):
+@router.delete("/api/keys/{key_id}", dependencies=[Depends(browser_guard)])
+def revoke_api_key(key_id: int):
     """Revoke an API key."""
-    if not store.revoke_api_key(current_user.id, key_id):
-        abort(404)
-    return jsonify({"success": True})
+    if not store.revoke_api_key(_owner().id, key_id):
+        raise HTTPException(404)
+    return {"success": True}

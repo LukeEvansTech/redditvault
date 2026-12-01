@@ -1,37 +1,259 @@
-"""Tests for web view routes."""
+"""Tests for the pages. The gateway signs the person in, so no request here carries a session."""
+
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
+
+from datetime import datetime
+
+import pytest
+from webapp import store
 
 
-def test_index_unauthenticated(client):
+def test_index_without_an_account_offers_to_connect(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    assert b"login" in resp.data.lower() or b"Login" in resp.data
+    assert "Connect Reddit" in resp.text
+    assert 'href="/auth/login"' in resp.text
 
 
-def test_index_authenticated(auth_client, saved_item):
-    resp = auth_client.get("/")
+def test_index_lists_items_and_categories(client, saved_item):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    assert (
+        "Self-Hosting &amp; Homelab" in resp.text
+    )  # the home page lists the categories
+    assert 'href="/category/Self-Hosting%20%26%20Homelab"' in resp.text
+
+
+def test_pages_use_the_shared_design(client, saved_item):
+    html = client.get("/").text
+    assert '<html lang="en" data-app="redditvault">' in html
+    assert 'href="/design/app.css' in html
+    assert "cdn.tailwindcss.com" not in html
+    assert client.get("/design/app.css").status_code == 200
+    assert client.get("/static/app.css").status_code == 200
+    assert "<title>Saved · Redditvault</title>" in html
+
+
+def test_there_is_no_login_session_or_logout(client, saved_item):
+    assert "Logout" not in client.get("/").text
+    assert client.get("/auth/logout").status_code == 404
+
+
+def test_index_filters_by_subreddit_and_pages(client, user):
+    for i in range(25):
+        store.insert_item(**_fields(user, f"p{i}", subreddit="homelab"))
+    store.insert_item(**_fields(user, "other", subreddit="python"))
+    assert "r/python" in client.get("/?subreddit=python").text
+    first = client.get("/?subreddit=homelab")
+    assert first.text.count('class="entry') == 20
+    assert 'class="pager"' in first.text
+    assert client.get("/?subreddit=homelab&page=2").text.count('class="entry') == 5
+
+
+def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
+    store.set_state(user.id, saved_item.reddit_id, {"archived": True})
+    assert "Test Post Title" not in client.get("/").text
+    assert "Test Post Title" not in client.get("/search?q=Test").text
+    assert (
+        "Test Post Title"
+        not in client.get("/category/Self-Hosting%20%26%20Homelab").text
+    )
+    shown = client.get("/?archived=1").text
+    assert "Test Post Title" in shown
+    assert "archived" in shown
+    assert "Test Post Title" in client.get("/search?q=Test&archived=1").text
+    assert (
+        "Test Post Title"
+        in client.get("/category/Self-Hosting%20%26%20Homelab?archived=1").text
+    )
+
+
+def test_comment_without_a_parent_title_never_prints_none(client, user):
+    fields = _fields(user, "c1")
+    fields.update(item_type="comment", title=None, body="a reply")
+    store.insert_item(**fields)
+    html = client.get("/").text
+    assert "None" not in html
+    assert ">Comment</a>" in html
+
+
+def test_notes_are_shown(client, user, saved_item):
+    store.set_state(
+        user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"}
+    )
+    assert "[bucket] keep this - ACTION" in client.get("/").text
+
+
+def test_category_page(client, saved_item):
+    resp = client.get("/category/Self-Hosting%20%26%20Homelab")
+    assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    other = client.get("/category/Self-Hosting%20%26%20Homelab?type=comment")
+    assert "Test Post Title" not in other.text
+
+
+def test_category_without_an_account_goes_home(client):
+    assert client.get("/category/test").status_code == 302
+
+
+def test_search_empty_query(client, user):
+    assert client.get("/search").status_code == 200
+
+
+def test_search_with_query(client, saved_item):
+    resp = client.get("/search?q=Test")
+    assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    assert "Test Post Title" not in client.get("/search?q=nomatch").text
+
+
+def test_review_toggle_flips_and_goes_back(client, user, saved_item):
+    resp = client.post(
+        f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1"}
+    )
+    assert (resp.status_code, resp.headers["location"]) == (303, "/?page=1")
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
+    client.post(f"/item/{saved_item.reddit_id}/review")
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+
+
+@pytest.mark.parametrize(
+    "target", ["https://evil.example/", "//evil.example", "/\\evil"]
+)
+def test_forms_never_redirect_off_site(client, saved_item, target):
+    resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": target})
+    assert resp.headers["location"] == "/"
+
+
+def test_review_unknown_item(client, user):
+    assert client.post("/item/nope/review").status_code == 404
+
+
+def test_unsave_failure_keeps_the_row_unarchived(client, user, saved_item):
+    # No Reddit to reach: the unsave fails and the row must be left as it was.
+    resp = client.post(f"/item/{saved_item.reddit_id}/unsave", data={"next": "/"})
+    assert resp.status_code == 303
+    assert store.get_item(user.id, saved_item.reddit_id).archived is False
+    assert "Unsave failed" in client.get("/").text
+
+
+def test_api_keys_page_and_create_and_revoke(client, user):
+    assert client.get("/settings/api-keys").status_code == 200
+    made = client.post("/settings/api-keys", data={"name": "cron"})
+    assert made.status_code == 200
+    key = made.text.split("<code>")[1].split("</code>")[0]
+    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 200
+    key_id = store.list_api_keys(user.id)[0].id
+    assert client.post(f"/settings/api-keys/{key_id}/revoke").status_code == 303
+    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 401
+
+
+def _fields(user, reddit_id, subreddit="homelab"):
+    return {
+        "user_id": user.id,
+        "reddit_id": reddit_id,
+        "reddit_fullname": f"t3_{reddit_id}",
+        "item_type": "post",
+        "subreddit": subreddit,
+        "permalink": f"https://reddit.com/r/{subreddit}/{reddit_id}",
+        "created_utc": datetime(2025, 1, 1),
+        "title": f"Title {reddit_id}",
+        "category": "Tech",
+    }
+
+
+EVIL = {"Origin": "https://evil.example"}
+
+
+def test_unsave_from_another_origin_is_refused(client, user, saved_item):
+    resp = client.post(f"/item/{saved_item.reddit_id}/unsave", headers=EVIL)
+    assert resp.status_code == 403
+    assert "Unsave failed" not in client.get("/").text  # it never even tried
+
+
+def test_revoke_from_another_origin_is_refused(client, user, api_key):
+    key_id = api_key[1].id
+    assert (
+        client.post(f"/settings/api-keys/{key_id}/revoke", headers=EVIL).status_code
+        == 403
+    )
+    assert store.list_api_keys(user.id)[0].is_active is True
+
+
+@pytest.mark.parametrize(
+    "path,method",
+    [
+        ("/sync", "post"),
+        ("/item/abc123/review", "post"),
+        ("/settings/api-keys", "post"),
+        ("/api/keys", "post"),
+        ("/api/keys/1", "delete"),
+    ],
+)
+def test_every_browser_mutation_checks_the_origin(
+    client, user, saved_item, path, method
+):
+    for headers in (EVIL, {"Sec-Fetch-Site": "cross-site"}):
+        assert getattr(client, method)(path, headers=headers).status_code == 403
+
+
+def test_review_from_the_same_origin_or_no_origin_works(client, user, saved_item):
+    same = client.post(
+        f"/item/{saved_item.reddit_id}/review", headers={"Origin": "http://localhost"}
+    )
+    assert same.status_code == 303
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
+    assert (
+        client.post(f"/item/{saved_item.reddit_id}/review").status_code == 303
+    )  # curl
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+
+
+def test_the_cronjob_call_is_not_affected(client, api_key, user, reddit_server):
+    reddit_server.on(
+        "GET /user/testuser/saved", (200, {}, {"data": {"children": [], "after": None}})
+    )
+    resp = client.post("/api/sync", json={}, headers={"X-API-Key": api_key[0]})
     assert resp.status_code == 200
 
 
-def test_category_requires_login(client):
-    resp = client.get("/category/test")
-    assert resp.status_code in (302, 401)
+def test_home_search_keeps_the_archived_toggle(client, user, saved_item):
+    assert 'name="archived" value="1"' in client.get("/?archived=1").text
+    assert 'name="archived"' not in client.get("/").text
 
 
-def test_category_authenticated(auth_client, saved_item):
-    resp = auth_client.get("/category/Self-Hosting%20%26%20Homelab")
-    assert resp.status_code == 200
+def test_subreddit_link_is_the_exact_filter(client, user):
+    store.insert_item(**_fields(user, "a", subreddit="python"))
+    store.insert_item(
+        **{**_fields(user, "b", subreddit="snakes"), "title": "My python"}
+    )
+    page = client.get("/").text
+    assert 'class="entry' in page
+    assert 'href="/?subreddit=python"' in page
+    assert 'href="/?subreddit=python&amp;archived=1"' in client.get("/?archived=1").text
+    only = client.get("/?subreddit=python").text
+    assert "Title a" in only
+    assert "My python" not in only
 
 
-def test_search_requires_login(client):
-    resp = client.get("/search?q=test")
-    assert resp.status_code in (302, 401)
+def test_unsaving_the_only_item_on_the_last_page_lands_on_a_page_with_items(
+    client, user, reddit_server
+):
+    for i in range(21):
+        store.insert_item(
+            **{**_fields(user, f"p{i}"), "created_utc": datetime(2025, 1, 1 + i)}
+        )
+    oldest = "p0"  # newest first, so the one item on page 2
+    resp = client.post(f"/item/{oldest}/unsave", data={"next": "/?page=2"})
+    assert store.get_item(user.id, oldest).archived is True
+    landed = client.get(resp.headers["location"])
+    assert landed.text.count('class="entry') == 20
+    assert "Nothing saved here" not in landed.text
 
 
-def test_search_empty_query(auth_client):
-    resp = auth_client.get("/search")
-    assert resp.status_code == 200
-
-
-def test_search_with_query(auth_client, saved_item):
-    resp = auth_client.get("/search?q=Test")
-    assert resp.status_code == 200
+def test_category_link_keeps_the_archived_toggle(client, saved_item):
+    # The search page has no category chips, so the link under test is the item's own.
+    cat = "/category/Self-Hosting%20%26%20Homelab"
+    assert f'href="{cat}?archived=1"' in client.get("/search?q=Test&archived=1").text
+    assert f'href="{cat}"' in client.get("/search?q=Test").text

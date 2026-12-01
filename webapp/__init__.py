@@ -1,4 +1,4 @@
-"""Reddit Saved Items Viewer - Flask web application."""
+"""Reddit Saved Items Viewer - web application."""
 
 from .app import create_app
 

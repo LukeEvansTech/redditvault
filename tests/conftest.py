@@ -5,6 +5,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
@@ -15,15 +16,12 @@ from .fake_reddit import FakeReddit
 class TestConfig:  # pylint: disable=too-few-public-methods
     """The app's settings for tests."""
 
-    TESTING = True
     SECRET_KEY = "test-secret-key"
     REDDIT_CLIENT_ID = "test-client-id"
     REDDIT_CLIENT_SECRET = "test-client-secret"
     REDDIT_REDIRECT_URI = "http://localhost:5000/auth/callback"
     REDDIT_USER_AGENT = "TestAgent/1.0"
     REDDIT_SCOPES = ("identity", "history", "read", "save")
-    REDIS_URL = "redis://localhost:6379/0"
-    WTF_CSRF_ENABLED = False
 
 
 @pytest.fixture
@@ -36,14 +34,13 @@ def config(tmp_path):
 
 @pytest.fixture
 def app(config):
-    app = create_app(config)
-    with app.app_context():
-        yield app
+    return create_app(config)
 
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    # The gateway signs the person in, so a request carries no credentials of its own.
+    return TestClient(app, base_url="http://localhost", follow_redirects=False)
 
 
 @pytest.fixture
@@ -81,14 +78,6 @@ def api_key(app, user):
     raw_key, key_hash = generate_api_key()
     key = store.create_api_key(user.id, key_hash, "test-key")
     return raw_key, key
-
-
-@pytest.fixture
-def auth_client(client, user):
-    """Client with authenticated session."""
-    with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
-    return client
 
 
 @pytest.fixture

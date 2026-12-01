@@ -1,64 +1,71 @@
-"""Reddit OAuth2 authentication routes."""
+"""Reddit OAuth2: "connect account". The cluster gateway signs the person in; this only fetches
+Reddit's tokens for the one account the vault reads."""
 
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from flask import Blueprint, current_app, flash, redirect, request, session
-from flask_login import current_user, login_required, login_user, logout_user
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
 
-from . import reddit, store
+from . import reddit, runtime, store
 
-auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+router = APIRouter(prefix="/auth")
+log = logging.getLogger(__name__)
 
 
-@auth_bp.route("/login")
-def login():
-    """Initiate Reddit OAuth flow."""
-    if current_user.is_authenticated:
-        return redirect("/")
+def flash(request: Request, message: str, kind: str = "info") -> None:
+    """Queue a notice for the next page (kept in the signed session cookie)."""
+    request.session["flash"] = [*request.session.get("flash", []), [kind, message]]
 
+
+@router.get("/login")
+def login(request: Request):
+    """Send the browser to Reddit to connect the account."""
     # Generate state for CSRF protection
     state = secrets.token_urlsafe(32)
-    session["oauth_state"] = state
-
-    auth_url = reddit.authorize_url(_settings(), state)
-    return redirect(auth_url)
+    request.session["oauth_state"] = state
+    return RedirectResponse(reddit.authorize_url(_settings(), state), status_code=302)
 
 
-@auth_bp.route("/callback")
-def callback():
+@router.get("/callback")
+def callback(request: Request):
     """Handle Reddit OAuth callback."""
-    # Verify state
-    state = request.args.get("state")
-    stored_state = session.pop("oauth_state", None)
+    state = request.query_params.get("state")
+    stored_state = request.session.pop("oauth_state", None)
 
-    if state != stored_state:
-        flash("Invalid state parameter. Please try again.", "error")
-        return redirect("/")
+    # No state at all must fail too: two Nones are equal.
+    if not state or state != stored_state:
+        flash(request, "Invalid state parameter. Please try again.", "error")
+        return RedirectResponse("/", status_code=302)
 
-    # Check for errors
-    error = request.args.get("error")
+    error = request.query_params.get("error")
     if error:
-        flash(f"Reddit authorization failed: {error}", "error")
-        return redirect("/")
+        flash(request, f"Reddit authorization failed: {error}", "error")
+        return RedirectResponse("/", status_code=302)
 
-    # Exchange code for tokens
-    code = request.args.get("code")
-    tokens = exchange_code_for_tokens(code)
-
+    tokens = exchange_code_for_tokens(request.query_params.get("code") or "")
     if not tokens:
-        flash("Failed to get access token. Please try again.", "error")
-        return redirect("/")
+        flash(request, "Failed to get access token. Please try again.", "error")
+        return RedirectResponse("/", status_code=302)
 
-    # Get user identity from Reddit
     user_info = get_reddit_user_info(tokens["access_token"])
-
     if not user_info:
-        flash("Failed to get user info from Reddit.", "error")
-        return redirect("/")
+        flash(request, "Failed to get user info from Reddit.", "error")
+        return RedirectResponse("/", status_code=302)
 
-    # Find or create user
-    user, is_new_user = store.upsert_user(
+    owner = store.find_user()
+    if owner is not None and owner.reddit_id != user_info["id"]:
+        # Every page reads the first account, so a second one would be stored and never shown.
+        flash(
+            request,
+            f"This vault is connected to u/{owner.username}. "
+            f"Sign in to Reddit as u/{owner.username} to reconnect.",
+            "error",
+        )
+        return RedirectResponse("/", status_code=302)
+
+    user, _ = store.upsert_user(
         user_info["id"],
         user_info["name"],
         tokens["access_token"],
@@ -66,32 +73,12 @@ def callback():
         datetime.now(UTC).replace(tzinfo=None)
         + timedelta(seconds=tokens["expires_in"]),
     )
-
-    # Log in user
-    login_user(user, remember=True)
-
-    if is_new_user:
-        flash(
-            f"Welcome, u/{user.username}! Starting to sync your saved items...",
-            "success",
-        )
-    else:
-        flash(f"Welcome back, u/{user.username}!", "success")
-
-    return redirect("/")
-
-
-@auth_bp.route("/logout")
-@login_required
-def logout():
-    """Log out user."""
-    logout_user()
-    flash("You have been logged out.", "info")
-    return redirect("/")
+    flash(request, f"Connected u/{user.username}.", "ok")
+    return RedirectResponse("/", status_code=302)
 
 
 def _settings() -> reddit.Settings:
-    return reddit.Settings.from_mapping(current_app.config)
+    return reddit.Settings.from_mapping(runtime.config)
 
 
 def exchange_code_for_tokens(code: str) -> dict | None:
@@ -99,7 +86,7 @@ def exchange_code_for_tokens(code: str) -> dict | None:
     try:
         return reddit.exchange_code(_settings(), code)
     except reddit.RedditAPIError as e:
-        current_app.logger.error("Token exchange failed: %s", e.status or "no answer")
+        log.error("Token exchange failed: %s", e.status or "no answer")
     return None
 
 
@@ -108,9 +95,7 @@ def get_reddit_user_info(access_token: str) -> dict | None:
     try:
         return reddit.me(_settings(), access_token)
     except reddit.RedditAPIError as e:
-        current_app.logger.error(
-            "User info request failed: %s", e.status or "no answer"
-        )
+        log.error("User info request failed: %s", e.status or "no answer")
     return None
 
 
@@ -132,5 +117,5 @@ def refresh_access_token(
         return True
     except (reddit.RedditAPIError, KeyError, TypeError) as e:
         status = getattr(e, "status", None)
-        current_app.logger.error("Token refresh failed: %s", status or "no answer")
+        log.error("Token refresh failed: %s", status or "no answer")
     return False

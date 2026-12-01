@@ -16,8 +16,8 @@ from urllib.parse import parse_qs
 
 from fieldkit import runs
 from fieldkit.db import DB
-from flask import current_app
-from flask_login import UserMixin
+
+from . import runtime
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -110,12 +110,12 @@ _SEARCH = (
 )
 
 
-class Record(SimpleNamespace):
+class Record(SimpleNamespace):  # pylint: disable=too-few-public-methods
     """One row, read by attribute, with dates as datetimes and flags as bools."""
 
 
-class User(UserMixin):
-    """A Reddit account, as Flask-Login wants it."""
+class User:  # pylint: disable=too-few-public-methods
+    """A Reddit account."""
 
     id: int
     reddit_id: str
@@ -141,6 +141,8 @@ class User(UserMixin):
 
 class Page:
     """One page of results, shaped like the pagination object the templates were written for."""
+
+    # pylint: disable=missing-function-docstring  # the properties are named for what they say
 
     def __init__(self, items: list[Record], page: int, per_page: int, total: int):
         self.items = items
@@ -235,7 +237,8 @@ def open_db(uri: str, instance_path: str) -> DB:
 
 def get_db() -> DB:
     """The current app's database."""
-    return current_app.extensions["vault_db"]
+    assert runtime.db is not None, "create_app has not run"
+    return runtime.db
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -438,10 +441,21 @@ def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
     return get_item(user_id, reddit_id)
 
 
-def items_page(user_id: int, subreddit: str | None, page: int, per_page: int) -> Page:
+def _live(archived: bool) -> str:
+    """The clause that hides archived rows, unless the page was asked to show them."""
+    return "" if archived else " AND coalesce(archived, 0) = 0"
+
+
+def items_page(
+    user_id: int,
+    subreddit: str | None,
+    page: int,
+    per_page: int,
+    archived: bool = False,
+) -> Page:
     """Newest first. A page below 1 is page 1, and one past the end is empty."""
     page = max(page, 1)
-    where = "user_id = ?"
+    where = "user_id = ?" + _live(archived)
     args: list[Any] = [user_id]
     if subreddit:
         where += " AND subreddit = ?"
@@ -457,22 +471,38 @@ def items_page(user_id: int, subreddit: str | None, page: int, per_page: int) ->
     return Page([_read(r) for r in rows], page, per_page, total)
 
 
-def subreddit_counts(user_id: int) -> list[dict]:
+def subreddit_counts(user_id: int, archived: bool = False) -> list[dict]:
     """Every subreddit with its item count, biggest first."""
     rows = get_db().all(
-        "SELECT subreddit, count(id) AS n FROM saved_items WHERE user_id = ? "
-        "GROUP BY subreddit ORDER BY count(id) DESC",
+        "SELECT subreddit, count(id) AS n FROM saved_items WHERE user_id = ?"
+        f"{_live(archived)} GROUP BY subreddit ORDER BY count(id) DESC",
         user_id,
     )
     return [{"name": r["subreddit"], "count": r["n"]} for r in rows]
 
 
-def category_items(
-    user_id: int, name: str, item_type: str, status: str, text: str
+def category_counts(user_id: int, archived: bool = False) -> list[dict]:
+    """Every category with its item count, biggest first."""
+    rows = get_db().all(
+        "SELECT category, count(id) AS n FROM saved_items WHERE user_id = ? "
+        f"AND category IS NOT NULL{_live(archived)} "
+        "GROUP BY category ORDER BY count(id) DESC, category",
+        user_id,
+    )
+    return [{"name": r["category"], "count": r["n"]} for r in rows]
+
+
+def category_items(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    user_id: int,
+    name: str,
+    item_type: str,
+    status: str,
+    text: str,
+    archived: bool = False,
 ) -> tuple[int, list[Record], list[str]]:
     """Everything in a category: (total ignoring filters, filtered items, its subreddits)."""
     db = get_db()
-    base, args = "user_id = ? AND category = ?", [user_id, name]
+    base, args = "user_id = ? AND category = ?" + _live(archived), [user_id, name]
     where, found = base, list(args)
     if item_type != "all":
         where += " AND item_type = ?"
@@ -492,10 +522,12 @@ def category_items(
     return total, [_read(r) for r in rows], sorted(r["subreddit"] for r in subs)
 
 
-def search_items(user_id: int, text: str, limit: int = 100) -> tuple[int, list[Record]]:
+def search_items(
+    user_id: int, text: str, limit: int = 100, archived: bool = False
+) -> tuple[int, list[Record]]:
     """Items matching ``text`` in title, body, selftext or subreddit: (all matches, first few)."""
     db = get_db()
-    where = f"user_id = ? AND {_SEARCH}"
+    where = f"user_id = ? AND {_SEARCH}{_live(archived)}"
     args = [user_id] + [f"%{text}%"] * 4
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
