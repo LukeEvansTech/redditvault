@@ -7,7 +7,8 @@ light and dark.
 
 - **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway
   signs you in
-- **Auto-sync** - Pulls all your saved posts and comments
+- **Auto-sync** - Pulls your saved posts and comments every day at 05:30, and on
+  **Sync now**; the page shows when a sync is running
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
 - **Search** - Find anything across all your saves
@@ -77,6 +78,23 @@ services:
   `openssl rand -hex 32`). Required: Yes.
 - `DATABASE_URL`: SQLite path (default: `sqlite:////data/reddit_saved.db`).
   Required: No.
+- `REDDITVAULT_SCHEDULER`: `on` (default) runs the daily sync inside the app;
+  `off`, `0`, `false` or `no` turns the in-app schedule off, for when the
+  cluster CronJob does the syncing. Required: No.
+- `REDDITVAULT_SCHEDULE`: cron expression for the daily sync (default:
+  `30 5 * * *`). Required: No.
+- `REDDITVAULT_TZ`: time zone the schedule is read in (default: `TZ`, then
+  `UTC`). Required: No.
+
+## Syncing
+
+With the schedule on, the app runs an incremental sync once a day and, when it
+starts, one more if a scheduled time passed while it was down. **Sync now** and
+connecting Reddit start a sync in the background and return at once. Every
+trigger takes the same lock, so two syncs never overlap: `POST /api/sync` (the
+CronJob's call, with an API key) still runs in the request and answers
+`409 {"error": "Sync already in progress"}` when one is running. A sync never
+un-archives an item, and a failed sync is recorded as failed in the run ledger.
 
 ## Development
 

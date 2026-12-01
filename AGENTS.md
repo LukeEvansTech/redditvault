@@ -16,8 +16,9 @@ Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 - `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages), `api.py`
   (key-authenticated JSON), `auth.py` (Reddit connect), `reddit.py` (the Reddit
   client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items;
-  `python -m webapp sync [--full]` runs one), `store.py` (SQLite through
-  fieldkit.db), `categories.py`, `config.py`.
+  `python -m webapp sync [--full]` runs one; the app also runs one daily and on
+  Sync now, all behind the run lock), `store.py` (SQLite through fieldkit.db),
+  `categories.py`, `config.py`.
 - `export_saved.py` / `export_markdown.py` — export saved items to
   `saved_items.json` / `markdown/*.md` by category.
 - `categorize.py` — assigns categories, produces `saved_items_categorized.json`.
