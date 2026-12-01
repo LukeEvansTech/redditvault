@@ -23,3 +23,13 @@ class Config:  # pylint: disable=too-few-public-methods
     )
     REDDIT_USER_AGENT = os.environ.get("REDDIT_USER_AGENT", "RedditSavedViewer/1.0")
     REDDIT_SCOPES = ("identity", "history", "read", "save")
+
+    # The daily sync inside the app. REDDITVAULT_SCHEDULER=off leaves it to the cluster CronJob.
+    SCHEDULER = os.environ.get("REDDITVAULT_SCHEDULER", "on").strip().lower() not in (
+        "off",
+        "0",
+        "false",
+        "no",
+    )
+    SYNC_SCHEDULE = os.environ.get("REDDITVAULT_SCHEDULE") or "30 5 * * *"
+    SYNC_TIMEZONE = os.environ.get("REDDITVAULT_TZ") or os.environ.get("TZ") or "UTC"

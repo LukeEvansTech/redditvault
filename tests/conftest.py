@@ -2,10 +2,12 @@
 
 # pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name; some only need the app up
 
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from fieldkit import runs
 from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
@@ -34,7 +36,10 @@ def config(tmp_path):
 
 @pytest.fixture
 def app(config):
-    return create_app(config)
+    made = create_app(config)
+    yield made
+    # No sync thread outlives its test: it would write into a deleted database.
+    wait_idle(made)
 
 
 @pytest.fixture
@@ -99,3 +104,27 @@ def reddit_server(app):
     )
     yield server
     server.close()
+
+
+def wait_idle(app, seconds: float = 10.0) -> None:
+    """Wait for a background sync to end: it holds the lock until it has written its run."""
+    deadline = time.monotonic() + seconds
+    while runs.busy(app.state.db):
+        assert time.monotonic() < deadline, "a background sync did not finish"
+        time.sleep(0.02)
+
+
+@pytest.fixture
+def user_for():
+    """Connect the vault's account in an app made by hand."""
+
+    def make(app):  # pylint: disable=unused-argument  # the app is already current
+        return store.upsert_user(
+            "test123",
+            "testuser",
+            "fake-access-token",
+            "fake-refresh-token",
+            datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+        )[0]
+
+    return make

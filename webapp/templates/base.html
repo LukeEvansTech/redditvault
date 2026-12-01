@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}
   <title>{% block title %}Saved{% endblock %} · Redditvault</title>
   <link rel="icon" href="/design/icons/redditvault-favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/design/app.css?v={{ version }}">
@@ -23,7 +24,8 @@
     {% if user %}
     <div class="status">
       <span><i class="dot {{ 'ok' if user.last_sync_at else 'warn' }}"></i>u/{{ user.username }} · synced {{ user.last_sync_at | ago }}</span>
-      <form method="post" action="/sync"><button class="btn" type="submit">Sync now</button></form>
+      {% if syncing %}<span role="status"><i class="dot warn"></i>Syncing now</span>
+      {% else %}<form method="post" action="/sync"><button class="btn" type="submit">Sync now</button></form>{% endif %}
       <a class="btn" href="/auth/login">Reconnect Reddit</a>
     </div>
     {% endif %}

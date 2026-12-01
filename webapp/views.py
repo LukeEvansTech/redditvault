@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from . import store
 from .api_auth import browser_guard, generate_api_key
 from .auth import flash
-from .sync import sync_running, sync_user_items, unsave_user_item
+from .sync import start_sync, sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(browser_guard)])
 PER_PAGE = 20
@@ -53,6 +53,7 @@ def render(request: Request, template: str, nav: str, **ctx):
     context = {
         "nav": nav,
         "user": user,
+        "syncing": sync_running(),
         "notices": notices,
         "version": os.environ.get("APP_VERSION", "dev"),
         "href": lambda **p: href(request, **p),
@@ -183,20 +184,12 @@ def unsave(
 
 @router.post("/sync")
 def sync(request: Request):
-    """Sync now: the same incremental sync the daily job runs."""
+    """Sync now: the same incremental sync the daily job runs, started in the background."""
     user = _owner()
-    if sync_running():
-        flash(request, "A sync is already running.", "info")
+    if start_sync(user):
+        flash(request, "Sync started. This page updates when it finishes.", "ok")
     else:
-        result = sync_user_items(user.id)
-        if "error" in result:
-            flash(request, f"Sync failed: {result['error']}", "error")
-        else:
-            flash(
-                request,
-                f"Synced: {result['new_items']} new, {result['updated_items']} updated.",
-                "ok",
-            )
+        flash(request, "A sync is already running.", "info")
     return RedirectResponse("/", status_code=303)
 
 
