@@ -1,5 +1,6 @@
 """Reddit saved items sync service."""
 
+import contextlib
 import logging
 import threading
 from collections.abc import Iterator, Mapping
@@ -204,11 +205,9 @@ def start_sync(user: store.User, trigger: str = "manual") -> bool:
     returns already shows the sync as running. False: another sync holds the lock.
     """
     ledger = open_ledger()
-    hold = runs.only(ledger)
-    if (
-        not hold.__enter__()
-    ):  # pylint: disable=unnecessary-dunder-call  # held across threads
-        hold.__exit__(None, None, None)
+    hold = contextlib.ExitStack()  # the lock outlives this call: the thread releases it
+    if not hold.enter_context(runs.only(ledger)):
+        hold.close()
         return False
 
     def work() -> None:
@@ -219,12 +218,12 @@ def start_sync(user: store.User, trigger: str = "manual") -> bool:
             # that reaches here.
             log.error("Background sync crashed")
         finally:
-            hold.__exit__(None, None, None)
+            hold.close()
 
     try:
         threading.Thread(target=work, name="sync", daemon=True).start()
     except BaseException:
-        hold.__exit__(None, None, None)
+        hold.close()
         raise
     return True
 
