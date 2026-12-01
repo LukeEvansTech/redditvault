@@ -3,10 +3,9 @@
 # pylint: disable=redefined-outer-name,unused-argument  # pytest fixtures are injected by name
 
 from fieldkit import runs
+from tests.conftest import TestConfig
 from webapp.app import create_app
 from webapp.ledger import open_ledger
-
-from tests.conftest import TestConfig
 
 
 def test_create_app():
