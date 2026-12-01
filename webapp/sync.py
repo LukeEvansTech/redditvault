@@ -21,6 +21,7 @@ class RedditSyncService:
     def __init__(self, user: store.User, config: Mapping[str, Any]):
         self.user = user
         self.cfg = reddit.Settings.from_mapping(config)
+        self.patience = reddit.Patience(self.cfg)  # the 429s this sync puts up with
         self.read = 0  # items seen on Reddit, new or already stored
 
     def _pages(self) -> Iterator[dict]:
@@ -30,7 +31,7 @@ class RedditSyncService:
         while True:
             try:
                 for page in reddit.saved_pages(
-                    self.cfg, self._token, self.user.username, after
+                    self.cfg, self._token, self.user.username, after, self.patience
                 ):
                     yield page
                     after = page.get("data", {}).get("after")
@@ -147,11 +148,11 @@ class RedditSyncService:
             True if successful
         """
         try:
-            reddit.unsave(self.cfg, self._token, fullname)
+            reddit.unsave(self.cfg, self._token, fullname, self.patience)
         except reddit.Unauthorized:
             if not self._refresh():
                 raise
-            reddit.unsave(self.cfg, self._token, fullname)
+            reddit.unsave(self.cfg, self._token, fullname, self.patience)
         return True
 
 

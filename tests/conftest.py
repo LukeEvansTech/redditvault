@@ -5,7 +5,6 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fieldkit import net
 from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
@@ -97,16 +96,17 @@ def reddit_server(app):
     """A fake Reddit, with the app pointed at it and its waits recorded instead of slept."""
     server = FakeReddit()
     server.waits = []
+    server.now = [0.0]  # a fake clock: waiting moves it, nothing really sleeps
+
+    def sleep(seconds):
+        server.waits.append(seconds)
+        server.now[0] += seconds
+
     app.config.update(
         REDDIT_AUTH_BASE=server.url,
         REDDIT_API_BASE=server.url,
-        REDDIT_SLEEP=server.waits.append,
-        REDDIT_RETRY=net.Retry(
-            attempts=3,
-            backoff=0,
-            statuses=frozenset({429}),
-            sleep=server.waits.append,
-        ),
+        REDDIT_SLEEP=sleep,
+        REDDIT_CLOCK=lambda: server.now[0],
     )
     yield server
     server.close()

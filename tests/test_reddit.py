@@ -5,10 +5,13 @@ with each answer."""
 
 import base64
 import logging
+import socket
+import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fieldkit import net, runs
+from fieldkit import runs
 from webapp import __main__ as cli
 from webapp import reddit, store
 from webapp.auth import refresh_access_token
@@ -44,8 +47,8 @@ def cfg(app, reddit_server, config):
             "REDDIT_USER_AGENT": UA,
             "REDDIT_AUTH_BASE": reddit_server.url,
             "REDDIT_API_BASE": reddit_server.url,
-            "REDDIT_SLEEP": reddit_server.waits.append,
-            "REDDIT_RETRY": app.config["REDDIT_RETRY"],
+            "REDDIT_SLEEP": app.config["REDDIT_SLEEP"],
+            "REDDIT_CLOCK": app.config["REDDIT_CLOCK"],
         }
     )
 
@@ -203,10 +206,12 @@ def test_429_that_never_clears_gives_up_and_keeps_stored_items(
         SAVED, _ok(_page(1, after="t3_p1")), (429, {"Retry-After": "1"}, {})
     )
     result = sync_user_items(token_user.id)
-    assert (
-        result["error"] == "Reddit is rate limiting requests; gave up after 3 attempts"
+    assert result["error"] == (
+        "Reddit is rate limiting requests; gave up after 5 rate-limited replies"
     )
-    assert len(reddit_server.to(SAVED)) == 1 + 3  # the first page, then the attempts
+    # the first page, then the fifth 429 is one more than the four it puts up with
+    assert len(reddit_server.to(SAVED)) == 1 + 5
+    assert reddit_server.waits == [0.5] + [1.0] * 4  # the page pause, then the 429s
     ledger = app.extensions["vault_db"]
     assert ledger.one("SELECT status FROM runs")["status"] == "failed"
     assert ledger.one("SELECT error FROM run_sources")["error"] == result["error"]
@@ -312,7 +317,50 @@ def test_cli_sync_runs_through_the_ledger(tmp_path, reddit_server, monkeypatch, 
     assert cli.main(["sync"]) == 1
 
 
-def test_net_is_the_only_transport():
-    assert reddit.RETRY.statuses == frozenset({429}) and isinstance(
-        reddit.RETRY, net.Retry
+def test_429_with_no_calls_left_waits_for_the_reset_then_succeeds(
+    app, reddit_server, token_user
+):
+    spent = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "300"}
+    reddit_server.on(SAVED, (429, spent, {}), _ok(_page(1)))
+    assert sync_user_items(token_user.id)["status"] == "success"
+    assert reddit_server.waits == [
+        300.0
+    ]  # one wait, for the reset, not four quick tries
+    assert len(reddit_server.to(SAVED)) == 2
+    assert reddit_server.now[0] == 300.0
+
+
+def test_429_for_ever_gives_up_inside_the_wait_budget(app, reddit_server, token_user):
+    spent = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "300"}
+    reddit_server.on(SAVED, (429, spent, {}))
+    result = sync_user_items(token_user.id)
+    assert result["error"].startswith("Reddit is rate limiting requests; gave up")
+    assert reddit_server.waits == [300.0, 300.0]  # a third would pass the 600 s budget
+    assert reddit_server.now[0] <= reddit.WAIT_BUDGET
+    run = app.extensions["vault_db"].one("SELECT status FROM runs")
+    assert run["status"] == "failed"
+
+
+def test_a_call_that_never_answers_fails_inside_its_deadline(cfg):
+    mute = socket.socket()
+    mute.bind(("127.0.0.1", 0))
+    mute.listen(
+        5
+    )  # accepts the connection (the kernel does) and never reads or answers
+    quick = replace(
+        cfg,
+        api_base=f"http://127.0.0.1:{mute.getsockname()[1]}",
+        call_timeout=0.3,
+        call_deadline=0.6,
     )
+    began = time.monotonic()
+    try:
+        with pytest.raises(reddit.RedditAPIError):
+            reddit.unsave(quick, "TOK", "t3_abc")
+    finally:
+        mute.close()
+    assert time.monotonic() - began < 2  # no retry: one try, not several
+
+
+def test_one_call_fits_well_inside_the_gunicorn_worker_timeout():
+    assert reddit.CALL_DEADLINE <= 120 / 2  # Dockerfile: gunicorn --timeout 120
