@@ -1,3 +1,5 @@
 pytest
-# Builds the old SQLAlchemy schema, so a test can hold the SQL schema in store.py to it
+# The old storage layer, kept so tests can hold the new one to it: the schema it built and the
+# database file it opened for a given DATABASE_URL.
+flask-sqlalchemy==3.1.1
 sqlalchemy==2.1.9

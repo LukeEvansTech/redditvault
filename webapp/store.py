@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterator
+from urllib.parse import parse_qs
 
 from fieldkit import runs
 from fieldkit.db import DB
@@ -197,17 +198,31 @@ class Page:
 
 
 def db_path(uri: str, instance_path: str) -> Path:
-    """The file named by a ``sqlite:///`` URL. A relative one sits in the instance folder,
-    where Flask-SQLAlchemy put it."""
-    prefix = "sqlite:///"
-    if not uri.startswith(prefix) or uri == prefix + ":memory:":
+    """The file a ``sqlite:`` URL names, resolved as Flask-SQLAlchemy resolved it: the part
+    after ``sqlite:///`` up to any ``?`` is the path, and a relative one sits in the instance
+    folder (made if missing). Any other database, an in-memory one, or a ``uri=true`` file URL
+    is refused, because each would open something other than the file on the volume."""
+    scheme, sep, rest = uri.partition("://")
+    if sep == "" or scheme not in ("sqlite", "sqlite+pysqlite"):
         raise ValueError(
-            "DATABASE_URL must name a SQLite file: sqlite:////data/reddit_saved.db"
+            f"DATABASE_URL must be a SQLite file URL such as sqlite:////data/reddit_saved.db, "
+            f"not {scheme or 'a bare path'}"
         )
-    path = Path(uri[len(prefix) :])
+    authority, slash, tail = rest.partition("/")
+    if authority or not slash:
+        raise ValueError(
+            "DATABASE_URL must be sqlite:///relative.db or sqlite:////absolute.db "
+            "(three slashes, then the path)"
+        )
+    name, _, query = tail.partition("?")
+    if name in ("", ":memory:"):
+        raise ValueError("DATABASE_URL names an in-memory database; it needs a file")
+    if parse_qs(query).get("uri", [""])[-1]:
+        raise ValueError("DATABASE_URL with uri=true is not supported; give a plain file path")
+    path = Path(name)
     if not path.is_absolute():
+        Path(instance_path).mkdir(parents=True, exist_ok=True)
         path = Path(instance_path) / path
-    path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -252,6 +267,15 @@ def _read(row: Any, cls: type = Record) -> Any:
 def get_user(user_id: int) -> User | None:
     """The user with this id, or None."""
     return _read(get_db().one("SELECT * FROM users WHERE id = ?", user_id), User)
+
+
+def find_user(username: str | None = None) -> User | None:
+    """The named user, or the first one when no name is given."""
+    if username:
+        row = get_db().one("SELECT * FROM users WHERE username = ?", username)
+    else:
+        row = get_db().one("SELECT * FROM users ORDER BY id LIMIT 1")
+    return _read(row, User)
 
 
 def upsert_user(
@@ -335,6 +359,17 @@ def get_item(user_id: int, reddit_id: str) -> Record | None:
             "SELECT * FROM saved_items WHERE user_id = ? AND reddit_id = ?",
             user_id,
             reddit_id,
+        )
+    )
+
+
+def find_item_by_permalink(user_id: int, fragment: str) -> Record | None:
+    """The first of a user's items whose permalink contains ``fragment``, or None."""
+    return _read(
+        get_db().one(
+            "SELECT * FROM saved_items WHERE user_id = ? AND permalink LIKE ?",
+            user_id,
+            f"%{fragment}%",
         )
     )
 

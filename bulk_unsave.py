@@ -83,8 +83,7 @@ def main():
     os.chdir(script_dir)
 
     from webapp import create_app
-    from webapp.extensions import db
-    from webapp.models import User, SavedItem
+    from webapp import store
     from webapp.sync import RedditSyncService
     from webapp.auth import refresh_access_token
 
@@ -92,10 +91,7 @@ def main():
 
     with app.app_context():
         # Get the user
-        if args.user:
-            user = User.query.filter_by(username=args.user).first()
-        else:
-            user = User.query.first()
+        user = store.find_user(args.user)
 
         if not user:
             print("Error: No user found in database. Please log in via the webapp first.")
@@ -123,9 +119,9 @@ def main():
             permalink = normalize_permalink(url)
 
             # Find item in database
-            item = SavedItem.query.filter_by(user_id=user.id).filter(
-                SavedItem.permalink.like(f"%{permalink.split('reddit.com')[-1]}%")
-            ).first()
+            item = store.find_item_by_permalink(
+                user.id, permalink.split('reddit.com')[-1]
+            )
 
             if not item:
                 print(f"[{i}/{len(urls)}] NOT FOUND in DB: {url}")
@@ -137,8 +133,7 @@ def main():
                 sync_service.unsave_item(item.reddit_fullname)
 
                 # Remove from local database
-                db.session.delete(item)
-                db.session.commit()
+                store.delete_item(item.id)
 
                 print(f"[{i}/{len(urls)}] UNSAVED: {item.title or item.post_title or url}")
                 success_count += 1
