@@ -1,5 +1,6 @@
 """Tests for API key authentication."""
 
+from webapp import store
 from webapp.api_auth import generate_api_key, verify_api_key
 
 
@@ -22,9 +23,8 @@ def test_verify_api_key_invalid(app):
     assert user is None
 
 
-def test_verify_api_key_inactive(app, db, api_key):
+def test_verify_api_key_inactive(app, user, api_key):
     raw_key, key_obj = api_key
-    key_obj.is_active = False
-    db.session.commit()
+    assert store.revoke_api_key(user.id, key_obj.id)
     user = verify_api_key(raw_key)
     assert user is None

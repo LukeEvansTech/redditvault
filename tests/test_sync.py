@@ -5,7 +5,7 @@
 from unittest.mock import MagicMock, patch
 
 from fieldkit import runs
-from fieldkit.db import DB
+from webapp import store
 from webapp.sync import (
     RedditAPIError,
     RedditSyncService,
@@ -40,21 +40,25 @@ def test_sync_user_items_user_not_found(app):
     assert result["error"] == "User not found"
 
 
-def test_sync_user_items_stale_flag_does_not_block(app, db, user):
-    user.sync_in_progress = True
-    db.session.commit()
+def test_sync_user_items_stale_flag_does_not_block(app, user):
+    store.update_user(user.id, sync_in_progress=True)
     empty = {"data": {"children": [], "after": None}}
     with _fake_reddit(app, [empty]):
         assert sync_user_items(user.id)["status"] == "success"
-    db.session.refresh(user)
-    assert user.sync_in_progress is False
+    assert store.get_user(user.id).sync_in_progress is False
 
 
-def test_sync_start_failure_clears_flag(app, db, user):
+def test_triage_scripts_call_shape(app, user):
+    """The triage scripts run ``create_app()`` then ``sync_user_items(1, False)`` by kubectl exec."""
+    empty = {"data": {"children": [], "after": None}}
+    with _fake_reddit(app, [empty]):
+        assert sync_user_items(user.id, False)["status"] == "success"
+
+
+def test_sync_start_failure_clears_flag(app, user):
     with patch("webapp.sync.runs.start", side_effect=RuntimeError("disk full")):
         assert sync_user_items(user.id)["error"] == "disk full"
-    db.session.refresh(user)
-    assert user.sync_in_progress is False
+    assert store.get_user(user.id).sync_in_progress is False
 
 
 def test_sync_running_follows_the_lock(app):
@@ -64,7 +68,7 @@ def test_sync_running_follows_the_lock(app):
 
 
 def _ledger(app):
-    return DB(app.config["LEDGER_DB"], runs.SCHEMA)
+    return app.extensions["vault_db"]
 
 
 def _fake_reddit(app, pages):

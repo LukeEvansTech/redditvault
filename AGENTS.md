@@ -7,7 +7,7 @@ Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 
 ## Key files / entry points
 
-- `webapp/` — Flask app: `auth.py` (Reddit OAuth), `sync.py` (pulls saved items), `models.py`, `categories.py`, `config.py`.
+- `webapp/` — Flask app: `auth.py` (Reddit OAuth), `sync.py` (pulls saved items), `store.py` (SQLite through fieldkit.db), `categories.py`, `config.py`.
 - `export_saved.py` / `export_markdown.py` — export saved items to `saved_items.json` / `markdown/*.md` by category.
 - `categorize.py` — assigns categories, produces `saved_items_categorized.json`.
 - `bulk_unsave*.py` (`.py`, `_oauth.py`, `_1password.py`, `_standalone.py`) — several variants of a script to unsave items from Reddit; only one is likely current, check dates before using.

@@ -5,15 +5,13 @@
 from datetime import datetime, timedelta
 
 import pytest
+from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
-from webapp.extensions import db as _db
-from webapp.models import ApiKey, SavedItem, User
 
 
 class TestConfig:
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SECRET_KEY = "test-secret-key"
     REDDIT_CLIENT_ID = "test-client-id"
     REDDIT_CLIENT_SECRET = "test-client-secret"
@@ -25,19 +23,16 @@ class TestConfig:
 
 
 @pytest.fixture
-def app(tmp_path):
-    app = create_app(TestConfig)
-    app.config["LEDGER_DB"] = tmp_path / "ledger.db"
-    with app.app_context():
-        _db.create_all()
-        yield app
-        _db.session.remove()
-        _db.drop_all()
+def config(tmp_path):
+    """TestConfig with its own database file: the storage is a real SQLite file."""
+    return type("Config", (TestConfig,), {"DATABASE_URI": f"sqlite:///{tmp_path}/vault.db"})
 
 
 @pytest.fixture
-def db(app):
-    return _db
+def app(config):
+    app = create_app(config)
+    with app.app_context():
+        yield app
 
 
 @pytest.fixture
@@ -46,22 +41,20 @@ def client(app):
 
 
 @pytest.fixture
-def user(app, db):
-    u = User(
-        reddit_id="test123",
-        username="testuser",
-        access_token="fake-access-token",
-        refresh_token="fake-refresh-token",
-        token_expires_at=datetime.utcnow() + timedelta(hours=1),
+def user(app):
+    u, _ = store.upsert_user(
+        "test123",
+        "testuser",
+        "fake-access-token",
+        "fake-refresh-token",
+        datetime.utcnow() + timedelta(hours=1),
     )
-    db.session.add(u)
-    db.session.commit()
     return u
 
 
 @pytest.fixture
-def saved_item(app, db, user):
-    item = SavedItem(
+def saved_item(app, user):
+    store.insert_item(
         user_id=user.id,
         reddit_id="abc123",
         reddit_fullname="t3_abc123",
@@ -74,21 +67,13 @@ def saved_item(app, db, user):
         title="Test Post Title",
         category="Self-Hosting & Homelab",
     )
-    db.session.add(item)
-    db.session.commit()
-    return item
+    return store.get_item(user.id, "abc123")
 
 
 @pytest.fixture
-def api_key(app, db, user):
+def api_key(app, user):
     raw_key, key_hash = generate_api_key()
-    key = ApiKey(
-        user_id=user.id,
-        key_hash=key_hash,
-        name="test-key",
-    )
-    db.session.add(key)
-    db.session.commit()
+    key = store.create_api_key(user.id, key_hash, "test-key")
     return raw_key, key
 
 

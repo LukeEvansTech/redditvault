@@ -6,8 +6,7 @@ from urllib.parse import urlencode
 from datetime import datetime, timedelta
 from flask import Blueprint, redirect, request, session, flash, current_app
 from flask_login import login_user, logout_user, login_required, current_user
-from .extensions import db
-from .models import User
+from . import store
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -68,23 +67,13 @@ def callback():
         return redirect("/")
 
     # Find or create user
-    user = User.query.filter_by(reddit_id=user_info["id"]).first()
-    is_new_user = user is None
-
-    if not user:
-        user = User(
-            reddit_id=user_info["id"],
-            username=user_info["name"],
-        )
-        db.session.add(user)
-
-    # Update tokens
-    user.access_token = tokens["access_token"]
-    user.refresh_token = tokens.get("refresh_token", user.refresh_token)
-    user.token_expires_at = datetime.utcnow() + timedelta(seconds=tokens["expires_in"])
-    user.updated_at = datetime.utcnow()
-
-    db.session.commit()
+    user, is_new_user = store.upsert_user(
+        user_info["id"],
+        user_info["name"],
+        tokens["access_token"],
+        tokens.get("refresh_token"),
+        datetime.utcnow() + timedelta(seconds=tokens["expires_in"]),
+    )
 
     # Log in user
     login_user(user, remember=True)
@@ -166,7 +155,7 @@ def get_reddit_user_info(access_token: str) -> dict | None:
     return None
 
 
-def refresh_access_token(user: User) -> bool:
+def refresh_access_token(user: store.User) -> bool:
     """Refresh expired access token using refresh token."""
     if not user.refresh_token:
         return False
@@ -196,11 +185,9 @@ def refresh_access_token(user: User) -> bool:
 
         if response.status_code == 200:
             tokens = response.json()
-            user.access_token = tokens["access_token"]
-            user.token_expires_at = datetime.utcnow() + timedelta(seconds=tokens["expires_in"])
-            if "refresh_token" in tokens:
-                user.refresh_token = tokens["refresh_token"]
-            db.session.commit()
+            store.save_tokens(
+                user, tokens["access_token"], tokens["expires_in"], tokens.get("refresh_token")
+            )
             return True
 
         current_app.logger.error("Token refresh failed: %d", response.status_code)

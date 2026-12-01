@@ -1,14 +1,10 @@
 """The run ledger: fieldkit's run tables, in the same SQLite file as the app's own tables."""
 
-from fieldkit import runs
 from fieldkit.db import DB
-from flask import current_app
 
-from .extensions import db
+from .store import get_db
 
 
 def open_ledger() -> DB:
-    """Open the ledger beside the existing tables. ``LEDGER_DB`` overrides the path (tests use
-    an in-memory SQLAlchemy URL, which has no file to share)."""
-    path = current_app.config.get("LEDGER_DB") or db.engine.url.database
-    return DB(path, runs.SCHEMA)
+    """The ledger is the app's own database: its schema includes the run tables."""
+    return get_db()

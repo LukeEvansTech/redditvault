@@ -1,1 +1,3 @@
 pytest
+# Builds the old SQLAlchemy schema, so a test can hold the SQL schema in store.py to it
+sqlalchemy==2.1.9

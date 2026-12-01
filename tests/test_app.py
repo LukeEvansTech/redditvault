@@ -3,21 +3,20 @@
 # pylint: disable=redefined-outer-name,unused-argument  # pytest fixtures are injected by name
 
 from fieldkit import runs
-from tests.conftest import TestConfig
 from webapp.app import create_app
 from webapp.ledger import open_ledger
 
 
-def test_create_app():
+def test_create_app(config):
     """The factory builds an app from the given config."""
-    app = create_app(TestConfig)
+    app = create_app(config)
     assert app is not None
     assert app.config["TESTING"] is True
 
 
-def test_create_app_has_blueprints():
+def test_create_app_has_blueprints(config):
     """All three blueprints are registered."""
-    app = create_app(TestConfig)
+    app = create_app(config)
     blueprint_names = list(app.blueprints.keys())
     assert "auth" in blueprint_names
     assert "views" in blueprint_names
