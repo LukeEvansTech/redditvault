@@ -1,0 +1,156 @@
+/* Redditvault's own layout: entries, chips, pager, notices. Colours, sizes and radii are the
+ * tokens of the shared style sheet at /design/app.css. */
+
+.entries {
+  display: grid;
+  gap: var(--space-sm);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.entry {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.entry.is-reviewed {
+  border-left: 3px solid var(--color-ok);
+}
+
+.entry.is-archived {
+  opacity: 0.75;
+}
+
+.entry .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.entry .title {
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.entry p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--accent-soft);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.panel > .chips.pad {
+  display: flex;
+  padding: var(--space-md);
+}
+
+.chip {
+  display: inline-block;
+  padding: var(--space-3xs) var(--space-sm);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.chip[aria-current] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: end;
+}
+
+.filters label {
+  display: grid;
+  gap: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.filters .grow {
+  flex: 1 1 14rem;
+}
+
+.filters select.input {
+  width: auto;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.pager [aria-current] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.notice.ok {
+  border-color: var(--color-ok);
+}
+
+.notice.error {
+  border-color: var(--color-bad);
+}
+
+.btn.danger {
+  color: var(--color-bad);
+  border-color: var(--color-bad);
+}
+
+.confirm summary {
+  list-style: none;
+}
+
+.confirm form {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}

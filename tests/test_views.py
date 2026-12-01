@@ -1,37 +1,140 @@
-"""Tests for web view routes."""
+"""Tests for the pages. The gateway signs the person in, so no request here carries a session."""
+
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
+
+import pytest
+from webapp import store
 
 
-def test_index_unauthenticated(client):
+def test_index_without_an_account_offers_to_connect(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    assert b"login" in resp.data.lower() or b"Login" in resp.data
+    assert "Connect Reddit" in resp.text
+    assert 'href="/auth/login"' in resp.text
 
 
-def test_index_authenticated(auth_client, saved_item):
-    resp = auth_client.get("/")
+def test_index_lists_items_and_categories(client, saved_item):
+    resp = client.get("/")
     assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    assert "Self-Hosting &amp; Homelab" in resp.text  # the home page lists the categories
+    assert 'href="/category/Self-Hosting%20%26%20Homelab"' in resp.text
 
 
-def test_category_requires_login(client):
-    resp = client.get("/category/test")
-    assert resp.status_code in (302, 401)
+def test_pages_use_the_shared_design(client, saved_item):
+    html = client.get("/").text
+    assert '<html lang="en" data-app="redditvault">' in html
+    assert 'href="/design/app.css' in html
+    assert "cdn.tailwindcss.com" not in html
+    assert client.get("/design/app.css").status_code == 200
+    assert client.get("/static/app.css").status_code == 200
+    assert "<title>Saved · Redditvault</title>" in html
 
 
-def test_category_authenticated(auth_client, saved_item):
-    resp = auth_client.get("/category/Self-Hosting%20%26%20Homelab")
+def test_there_is_no_login_session_or_logout(client, saved_item):
+    assert "Logout" not in client.get("/").text
+    assert client.get("/auth/logout").status_code == 404
+
+
+def test_index_filters_by_subreddit_and_pages(client, user):
+    for i in range(25):
+        store.insert_item(**_fields(user, f"p{i}", subreddit="homelab"))
+    store.insert_item(**_fields(user, "other", subreddit="python"))
+    assert "r/python" in client.get("/?subreddit=python").text
+    first = client.get("/?subreddit=homelab")
+    assert first.text.count('class="entry') == 20
+    assert 'class="pager"' in first.text
+    assert client.get("/?subreddit=homelab&page=2").text.count('class="entry') == 5
+
+
+def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
+    store.set_state(user.id, saved_item.reddit_id, {"archived": True})
+    assert "Test Post Title" not in client.get("/").text
+    assert "Test Post Title" not in client.get("/search?q=Test").text
+    assert "Test Post Title" not in client.get("/category/Self-Hosting%20%26%20Homelab").text
+    shown = client.get("/?archived=1").text
+    assert "Test Post Title" in shown
+    assert "archived" in shown
+    assert "Test Post Title" in client.get("/search?q=Test&archived=1").text
+    assert "Test Post Title" in client.get("/category/Self-Hosting%20%26%20Homelab?archived=1").text
+
+
+def test_notes_are_shown(client, user, saved_item):
+    store.set_state(user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"})
+    assert "[bucket] keep this - ACTION" in client.get("/").text
+
+
+def test_category_page(client, saved_item):
+    resp = client.get("/category/Self-Hosting%20%26%20Homelab")
     assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    other = client.get("/category/Self-Hosting%20%26%20Homelab?type=comment")
+    assert "Test Post Title" not in other.text
 
 
-def test_search_requires_login(client):
-    resp = client.get("/search?q=test")
-    assert resp.status_code in (302, 401)
+def test_category_without_an_account_goes_home(client):
+    assert client.get("/category/test").status_code == 302
 
 
-def test_search_empty_query(auth_client):
-    resp = auth_client.get("/search")
+def test_search_empty_query(client, user):
+    assert client.get("/search").status_code == 200
+
+
+def test_search_with_query(client, saved_item):
+    resp = client.get("/search?q=Test")
     assert resp.status_code == 200
+    assert "Test Post Title" in resp.text
+    assert "Test Post Title" not in client.get("/search?q=nomatch").text
 
 
-def test_search_with_query(auth_client, saved_item):
-    resp = auth_client.get("/search?q=Test")
-    assert resp.status_code == 200
+def test_review_toggle_flips_and_goes_back(client, user, saved_item):
+    resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1"})
+    assert (resp.status_code, resp.headers["location"]) == (303, "/?page=1")
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
+    client.post(f"/item/{saved_item.reddit_id}/review")
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+
+
+@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example", "/\\evil"])
+def test_forms_never_redirect_off_site(client, saved_item, target):
+    resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": target})
+    assert resp.headers["location"] == "/"
+
+
+def test_review_unknown_item(client, user):
+    assert client.post("/item/nope/review").status_code == 404
+
+
+def test_unsave_failure_keeps_the_row_unarchived(client, user, saved_item):
+    # No Reddit to reach: the unsave fails and the row must be left as it was.
+    resp = client.post(f"/item/{saved_item.reddit_id}/unsave", data={"next": "/"})
+    assert resp.status_code == 303
+    assert store.get_item(user.id, saved_item.reddit_id).archived is False
+    assert "Unsave failed" in client.get("/").text
+
+
+def test_api_keys_page_and_create_and_revoke(client, user):
+    assert client.get("/settings/api-keys").status_code == 200
+    made = client.post("/settings/api-keys", data={"name": "cron"})
+    assert made.status_code == 200
+    key = made.text.split("<code>")[1].split("</code>")[0]
+    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 200
+    key_id = store.list_api_keys(user.id)[0].id
+    assert client.post(f"/settings/api-keys/{key_id}/revoke").status_code == 303
+    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 401
+
+
+def _fields(user, reddit_id, subreddit="homelab"):
+    from datetime import datetime  # pylint: disable=import-outside-toplevel
+
+    return {
+        "user_id": user.id,
+        "reddit_id": reddit_id,
+        "reddit_fullname": f"t3_{reddit_id}",
+        "item_type": "post",
+        "subreddit": subreddit,
+        "permalink": f"https://reddit.com/r/{subreddit}/{reddit_id}",
+        "created_utc": datetime(2025, 1, 1),
+        "title": f"Title {reddit_id}",
+        "category": "Tech",
+    }

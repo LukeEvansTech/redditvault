@@ -145,7 +145,7 @@ def test_sync_stores_every_page(app, reddit_server, token_user):
     result = sync_user_items(token_user.id)
     assert (result["status"], result["new_items"]) == ("success", 3)
     assert store.get_item(token_user.id, "p3") is not None
-    run = app.extensions["vault_db"].one("SELECT * FROM runs")
+    run = app.state.db.one("SELECT * FROM runs")
     assert (run["status"], run["listings"]) == ("success", 3)
 
 
@@ -179,7 +179,7 @@ def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
     assert len(reddit_server.to(SAVED)) == 2  # one retry, not a loop
     assert len(reddit_server.to(ACCESS)) == 1
     assert (
-        app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "failed"
+        app.state.db.one("SELECT status FROM runs")["status"] == "failed"
     )
 
 
@@ -188,7 +188,7 @@ def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
     result = sync_user_items(token_user.id)
     assert result["error"].startswith("Insufficient permissions")
     assert len(reddit_server.to(SAVED)) == 1
-    run = app.extensions["vault_db"].one("SELECT status FROM runs")
+    run = app.state.db.one("SELECT status FROM runs")
     assert run["status"] == "failed"
 
 
@@ -212,7 +212,7 @@ def test_429_that_never_clears_gives_up_and_keeps_stored_items(
     # the first page, then the fifth 429 is one more than the four it puts up with
     assert len(reddit_server.to(SAVED)) == 1 + 5
     assert reddit_server.waits == [0.5] + [1.0] * 4  # the page pause, then the 429s
-    ledger = app.extensions["vault_db"]
+    ledger = app.state.db
     assert ledger.one("SELECT status FROM runs")["status"] == "failed"
     assert ledger.one("SELECT error FROM run_sources")["error"] == result["error"]
     assert runs.last_success(ledger) == 0
@@ -248,10 +248,18 @@ def test_unsave_is_repeated_after_a_429_but_the_token_post_is_not(reddit_server,
     assert len(reddit_server.to(ACCESS)) == 1
 
 
-def test_unsave_user_item_removes_the_row(app, reddit_server, token_user, saved_item):
+def test_unsave_user_item_archives_the_row(app, reddit_server, token_user, saved_item):
     assert unsave_user_item(token_user.id, "abc123") == {"status": "success"}
     assert reddit_server.requests[0]["body"] == "id=t3_abc123"
-    assert store.get_item(token_user.id, "abc123") is None
+    kept = store.get_item(token_user.id, "abc123")
+    assert kept is not None  # the vault keeps what was removed from Reddit
+    assert kept.archived is True
+
+
+def test_a_failed_unsave_leaves_the_row_alone(app, reddit_server, token_user, saved_item):
+    reddit_server.on("POST /api/unsave", (403, {}, {}))
+    assert "error" in unsave_user_item(token_user.id, "abc123")
+    assert store.get_item(token_user.id, "abc123").archived is False
 
 
 def test_service_still_takes_a_config_mapping(token_user, cfg):
@@ -275,7 +283,7 @@ def test_no_secret_reaches_a_log_or_the_ledger(
 
         monkeypatch.setattr(store, "insert_item", boom)
     assert "error" in sync_user_items(token_user.id)
-    ledger = app.extensions["vault_db"]
+    ledger = app.state.db
     rows = [
         dict(r)
         for t in ("runs", "run_sources")
@@ -297,22 +305,17 @@ def test_cli_sync_runs_through_the_ledger(tmp_path, reddit_server, monkeypatch, 
     )
     assert cli.main(["sync"]) == 1  # nobody has connected Reddit yet
     app = cli.create_app()
-    with app.app_context():
-        store.upsert_user(
-            "t1",
-            "testuser",
-            TOKEN,
-            REFRESH,
-            datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
-        )
+    store.upsert_user(
+        "t1",
+        "testuser",
+        TOKEN,
+        REFRESH,
+        datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+    )
     reddit_server.on(SAVED, _ok(_page(1)))
     assert cli.main(["sync", "--full"]) == 0
     assert '"new_items": 1' in capsys.readouterr().out
-    with app.app_context():
-        assert (
-            app.extensions["vault_db"].one("SELECT status FROM runs")["status"]
-            == "success"
-        )
+    assert app.state.db.one("SELECT status FROM runs")["status"] == "success"
     reddit_server.on(SAVED, (403, {}, {}))
     assert cli.main(["sync"]) == 1
 
@@ -337,7 +340,7 @@ def test_429_for_ever_gives_up_inside_the_wait_budget(app, reddit_server, token_
     assert result["error"].startswith("Reddit is rate limiting requests; gave up")
     assert reddit_server.waits == [300.0, 300.0]  # a third would pass the 600 s budget
     assert reddit_server.now[0] <= reddit.WAIT_BUDGET
-    run = app.extensions["vault_db"].one("SELECT status FROM runs")
+    run = app.state.db.one("SELECT status FROM runs")
     assert run["status"] == "failed"
 
 

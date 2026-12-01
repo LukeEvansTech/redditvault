@@ -1,35 +1,53 @@
-"""Tests for OAuth authentication routes."""
+"""Tests for the Reddit connect routes."""
+
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
+
+import re
+from urllib.parse import parse_qs, urlparse
+
+from webapp import store
+
+
+def _state(client) -> str:
+    location = client.get("/auth/login").headers["location"]
+    return parse_qs(urlparse(location).query)["state"][0]
 
 
 def test_login_redirect(client):
     resp = client.get("/auth/login")
     assert resp.status_code == 302
-    assert "reddit.com" in resp.headers["Location"]
-
-
-def test_login_already_authenticated(auth_client):
-    resp = auth_client.get("/auth/login")
-    assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/")
+    assert resp.headers["location"].startswith("https://www.reddit.com/api/v1/authorize")
 
 
 def test_callback_missing_state(client):
     resp = client.get("/auth/callback?code=test")
-    assert resp.status_code == 302  # Redirects to index with flash
+    assert resp.status_code == 302
+    assert "Invalid state" in client.get("/").text
+
+
+def test_callback_wrong_state(client):
+    _state(client)
+    assert client.get("/auth/callback?state=forged&code=x").status_code == 302
+    assert "Invalid state" in client.get("/").text
 
 
 def test_callback_error_param(client):
-    with client.session_transaction() as sess:
-        sess["oauth_state"] = "test-state"
-    resp = client.get("/auth/callback?state=test-state&error=access_denied")
+    state = _state(client)
+    resp = client.get(f"/auth/callback?state={state}&error=access_denied")
     assert resp.status_code == 302
+    assert "Reddit authorization failed: access_denied" in client.get("/").text
 
 
-def test_logout_requires_login(client):
-    resp = client.get("/auth/logout")
-    assert resp.status_code in (302, 401)
-
-
-def test_logout_authenticated(auth_client):
-    resp = auth_client.get("/auth/logout")
-    assert resp.status_code == 302
+def test_callback_connects_the_account(client, reddit_server):
+    token = {"access_token": "a", "refresh_token": "r", "expires_in": 3600}
+    reddit_server.on("POST /api/v1/access_token", (200, {}, token))
+    reddit_server.on("GET /api/v1/me", (200, {}, {"id": "t1", "name": "luke"}))
+    state = _state(client)
+    resp = client.get(f"/auth/callback?state={state}&code=abc")
+    assert (resp.status_code, resp.headers["location"]) == (302, "/")
+    user = store.find_user()
+    assert (user.username, user.access_token, user.refresh_token) == ("luke", "a", "r")
+    page = client.get("/").text
+    assert "Connected u/luke." in page
+    assert re.search(r"u/luke · synced never", page)
+    assert "Connected u/luke." not in client.get("/").text  # a notice shows once

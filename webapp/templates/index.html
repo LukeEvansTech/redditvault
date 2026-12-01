@@ -1,144 +1,45 @@
 {% extends "base.html" %}
+{% from "_entry.html" import entry, archive_toggle %}
+{% block title %}{{ 'r/' ~ current_subreddit if current_subreddit else 'Saved' }}{% endblock %}
+{% block main %}
+<form class="filters" method="get" action="/search">
+  <label class="grow"><span>Search</span>
+    <input class="input" type="search" name="q" placeholder="Title, text or subreddit"></label>
+  <button class="btn" type="submit">Search</button>
+  {{ archive_toggle(show_archived, href) }}
+</form>
 
-{% block content %}
-<div class="mb-6">
-    <h1 class="text-3xl font-bold mb-2 text-white">
-        Your Saved Items
-    </h1>
-    <p class="text-gray-400">
-        {{ total }} item{{ 's' if total != 1 }}{% if current_subreddit %} in r/{{ current_subreddit }}{% endif %}
-    </p>
-</div>
+<section class="panel" aria-labelledby="cats">
+  <header><h2 id="cats">Categories</h2></header>
+  {% if categories %}
+  <ul class="chips pad">
+    {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ c.count }}</b></a></li>{% endfor %}
+  </ul>
+  {% else %}<div class="state"><p class="muted">No categories yet. Sync to fetch your saved items.</p></div>{% endif %}
+</section>
 
-<!-- Subreddit nav bar -->
-<div class="mb-6 overflow-x-auto pb-2">
-    <div class="flex gap-2 flex-nowrap">
-        <a href="/"
-           class="shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors
-                  {% if not current_subreddit %}bg-cyan-600 text-white{% else %}bg-dark-700 text-gray-300 hover:bg-dark-600 border border-dark-600{% endif %}">
-            All
-        </a>
-        {% for sub in subreddits %}
-        <a href="/?subreddit={{ sub.name }}"
-           class="shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors
-                  {% if current_subreddit == sub.name %}bg-cyan-600 text-white{% else %}bg-dark-700 text-gray-300 hover:bg-dark-600 border border-dark-600{% endif %}">
-            r/{{ sub.name }} <span class="text-xs opacity-70">({{ sub.count }})</span>
-        </a>
-        {% endfor %}
-    </div>
-</div>
-
-<!-- Items -->
-<div class="space-y-4">
-    {% for item in items %}
-    <div class="item-card rounded-xl p-4 {% if item.reviewed %}reviewed{% endif %}">
-        <div class="flex justify-between items-start gap-4">
-            <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 mb-2">
-                    <span class="text-xs px-2.5 py-0.5 rounded-full font-medium {% if item.item_type == 'post' %}badge-post{% else %}badge-comment{% endif %}">
-                        {{ item.item_type }}
-                    </span>
-                    <a href="/?subreddit={{ item.subreddit }}" class="text-sm text-cyan-500 hover:text-cyan-400 transition-colors">r/{{ item.subreddit }}</a>
-                    <span class="text-xs text-gray-500">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
-                    <span class="text-xs text-gray-500">{{ item.score }} pts</span>
-                </div>
-
-                {% if item.item_type == 'post' %}
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="text-lg font-medium hover:text-cyan-400 block truncate transition-colors">
-                    {{ item.title }}
-                </a>
-                {% if item.selftext %}
-                <p class="text-gray-400 text-sm mt-2 line-clamp-2">{{ item.selftext[:200] }}{% if item.selftext|length > 200 %}...{% endif %}</p>
-                {% elif not item.is_self %}
-                <p class="text-gray-500 text-sm mt-1 truncate flex items-center gap-1">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
-                    </svg>
-                    {{ item.url }}
-                </p>
-                {% endif %}
-                {% else %}
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="text-lg font-medium hover:text-cyan-400 block truncate transition-colors">
-                    Comment on: {{ item.post_title }}
-                </a>
-                {% if item.body %}
-                <p class="text-gray-400 text-sm mt-2 line-clamp-2">{{ item.body[:200] }}{% if item.body|length > 200 %}...{% endif %}</p>
-                {% endif %}
-                {% endif %}
-
-                <p class="text-xs text-gray-500 mt-2">by u/{{ item.author }}</p>
-            </div>
-
-            <div class="flex flex-col gap-2">
-                <a href="{{ item.permalink }}" target="_blank"
-                   class="bg-dark-700 border border-dark-600 px-3 py-1.5 rounded text-sm text-center hover:border-cyan-600 transition-colors">
-                    Open
-                </a>
-                <button onclick="toggleReviewed('{{ item.reddit_id }}', this)"
-                        data-reviewed="{{ 'true' if item.reviewed else 'false' }}"
-                        class="btn-reviewed px-3 py-1.5 rounded text-sm {% if item.reviewed %}active{% endif %}">
-                    {% if item.reviewed %}Reviewed{% else %}Mark Reviewed{% endif %}
-                </button>
-                <button onclick="unsaveItem('{{ item.reddit_id }}', this)"
-                        class="btn-unsave px-3 py-1.5 rounded text-sm">
-                    Unsave
-                </button>
-            </div>
-        </div>
-    </div>
-    {% endfor %}
-</div>
-
-{% if not items %}
-<div class="text-center py-16">
-    <div class="card inline-block rounded-2xl p-8">
-        <div class="text-6xl mb-4">
-            <svg class="w-16 h-16 mx-auto text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-        </div>
-        <h3 class="text-lg font-medium mb-2">No saved items yet</h3>
-        <p class="text-gray-400 text-sm mb-4">Click the Sync button to fetch your Reddit saved items</p>
-        <button onclick="triggerSync()"
-                class="btn-primary px-6 py-2 rounded-lg font-medium">
-            Sync Now
-        </button>
-    </div>
-</div>
+{% if subreddits %}
+<ul class="chips">
+  <li><a class="chip" href="{{ href(subreddit=None, page=None) }}" {% if not current_subreddit %}aria-current="true"{% endif %}>All</a></li>
+  {% for s in subreddits[:30] %}<li><a class="chip" href="{{ href(subreddit=s.name, page=None) }}" {% if current_subreddit == s.name %}aria-current="true"{% endif %}>r/{{ s.name }} <b class="num">{{ s.count }}</b></a></li>{% endfor %}
+</ul>
 {% endif %}
 
-<!-- Pagination -->
+<p class="muted"><span class="num">{{ pagination.total }}</span> item{{ '' if pagination.total == 1 else 's' }}{{ ' including archived' if show_archived else '' }}</p>
+{% if pagination.items %}
+<ul class="entries">{% for item in pagination.items %}{{ entry(item, here) }}{% endfor %}</ul>
+{% else %}
+<div class="panel"><div class="state"><p class="muted">Nothing saved here{{ '' if show_archived else ', or all of it is archived' }}. Use Sync now to fetch your saves.</p></div></div>
+{% endif %}
+
 {% if pagination.pages > 1 %}
-<nav class="mt-8 flex justify-center">
-    <div class="flex items-center gap-2">
-        {% if pagination.has_prev %}
-        <a href="?page={{ pagination.prev_num }}{% if current_subreddit %}&subreddit={{ current_subreddit }}{% endif %}"
-           class="bg-dark-700 border border-dark-600 px-3 py-1.5 rounded text-sm hover:border-cyan-600 transition-colors">
-            &larr; Prev
-        </a>
-        {% endif %}
-
-        {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
-            {% if page_num %}
-                <a href="?page={{ page_num }}{% if current_subreddit %}&subreddit={{ current_subreddit }}{% endif %}"
-                   class="px-3 py-1.5 rounded text-sm transition-colors
-                          {% if page_num == pagination.page %}bg-cyan-600 text-white{% else %}bg-dark-700 border border-dark-600 hover:border-cyan-600{% endif %}">
-                    {{ page_num }}
-                </a>
-            {% else %}
-                <span class="text-gray-500 px-1">&hellip;</span>
-            {% endif %}
-        {% endfor %}
-
-        {% if pagination.has_next %}
-        <a href="?page={{ pagination.next_num }}{% if current_subreddit %}&subreddit={{ current_subreddit }}{% endif %}"
-           class="bg-dark-700 border border-dark-600 px-3 py-1.5 rounded text-sm hover:border-cyan-600 transition-colors">
-            Next &rarr;
-        </a>
-        {% endif %}
-    </div>
+<nav class="pager" aria-label="Pages">
+  {% if pagination.has_prev %}<a class="btn" href="{{ href(page=pagination.prev_num) }}">Previous</a>{% endif %}
+  {% for n in pagination.iter_pages() %}
+    {% if n is none %}<span class="gap">…</span>
+    {% else %}<a class="btn" href="{{ href(page=n) }}" {% if n == pagination.page %}aria-current="page"{% endif %}>{{ n }}</a>{% endif %}
+  {% endfor %}
+  {% if pagination.has_next %}<a class="btn" href="{{ href(page=pagination.next_num) }}">Next</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,40 @@
+{% macro entry(item, here) -%}
+<li class="entry{{ ' is-reviewed' if item.reviewed }}{{ ' is-archived' if item.archived }}">
+  <div class="meta">
+    <span class="badge">{{ item.item_type }}</span>
+    <a href="/search?q={{ item.subreddit | urlencode }}">r/{{ item.subreddit }}</a>
+    {% if item.category %}<a href="/category/{{ item.category | urlencode }}">{{ item.category }}</a>{% endif %}
+    <span class="num">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
+    <span class="num">{{ item.score }} pts</span>
+    {% if item.reviewed %}<span class="badge ok">reviewed</span>{% endif %}
+    {% if item.archived %}<span class="badge warn">archived</span>{% endif %}
+  </div>
+  <a class="title" href="{{ item.permalink }}" target="_blank" rel="noopener noreferrer">{% if item.item_type == 'post' %}{{ item.title }}{% else %}Comment on: {{ item.post_title }}{% endif %}</a>
+  {% set text = item.selftext if item.item_type == 'post' else item.body %}
+  {% if text %}<p class="muted">{{ text[:200] }}{% if text | length > 200 %}…{% endif %}</p>
+  {% elif item.item_type == 'post' and not item.is_self and item.url %}<p class="muted">{{ item.url }}</p>{% endif %}
+  {% if item.notes %}<p class="notes">{{ item.notes }}</p>{% endif %}
+  <p class="muted">by u/{{ item.author }}</p>
+  <div class="row">
+    <form method="post" action="/item/{{ item.reddit_id }}/review">
+      <input type="hidden" name="next" value="{{ here }}">
+      <button class="btn" type="submit">{{ 'Mark unreviewed' if item.reviewed else 'Mark reviewed' }}</button>
+    </form>
+    {% if not item.archived %}
+    <details class="confirm">
+      <summary class="btn danger">Unsave</summary>
+      <form method="post" action="/item/{{ item.reddit_id }}/unsave">
+        <input type="hidden" name="next" value="{{ here }}">
+        <p class="muted">Remove this from your saved list on Reddit? It stays here, archived.</p>
+        <button class="btn danger" type="submit">Unsave on Reddit</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+</li>
+{%- endmacro %}
+
+{% macro archive_toggle(show, href) -%}
+{% if show %}<a class="btn" href="{{ href(archived=None, page=None) }}">Hide archived</a>
+{% else %}<a class="btn" href="{{ href(archived=1, page=None) }}">Show archived</a>{% endif %}
+{%- endmacro %}

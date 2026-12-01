@@ -1,15 +1,15 @@
 # RedditVault
 
-Browse and organize your Reddit saved items with a modern glassmorphism UI.
+Browse and organize your Reddit saved items on the shared Redditvault design, light and dark.
 
 ## Features
 
-- **Reddit OAuth Login** - No passwords, just click to authenticate
+- **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway signs you in
 - **Auto-sync** - Pulls all your saved posts and comments
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
 - **Search** - Find anything across all your saves
-- **Glassmorphism UI** - Modern frosted glass design
+- **Shared design** - The same look as the other apps, with no CDN
 
 ## Quick Start
 
@@ -59,7 +59,7 @@ services:
 | `REDDIT_CLIENT_ID` | Yes | Reddit app client ID |
 | `REDDIT_CLIENT_SECRET` | Yes | Reddit app client secret |
 | `REDDIT_REDIRECT_URI` | Yes | OAuth callback URL |
-| `SECRET_KEY` | Yes | Flask secret key (generate with `openssl rand -hex 32`) |
+| `SECRET_KEY` | Yes | Signs the OAuth state cookie (generate with `openssl rand -hex 32`) |
 | `DATABASE_URL` | No | SQLite path (default: `sqlite:////data/reddit_saved.db`) |
 
 ## Development

@@ -1,13 +1,13 @@
 # RedditVault (redditsaveditems)
 
-A Flask webapp plus a set of standalone scripts for exporting, categorizing, and bulk-unsaving Reddit "saved" posts/comments.
-The webapp (`webapp/`) does OAuth login, syncs saved items into SQLite, and serves a glassmorphism UI for browsing/searching/marking items reviewed. Alongside it are one-off CLI scripts for exporting saved items to JSON/Markdown, auto-categorizing them, and bulk-unsaving via OAuth, 1Password-stored credentials, or a standalone script.
+A FastAPI webapp plus a set of standalone scripts for exporting, categorizing, and bulk-unsaving Reddit "saved" posts/comments.
+The webapp (`webapp/`) connects Reddit by OAuth (the cluster gateway signs the person in), syncs saved items into SQLite, and serves pages on the shared fieldkit design for browsing, searching and marking items reviewed; Unsave marks a row archived and archived rows are hidden unless asked. Alongside it are one-off CLI scripts for exporting saved items to JSON/Markdown, auto-categorizing them, and bulk-unsaving via OAuth, 1Password-stored credentials, or a standalone script.
 
 Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 
 ## Key files / entry points
 
-- `webapp/` — Flask app: `auth.py` (Reddit OAuth), `reddit.py` (the Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items; `python -m webapp sync [--full]` runs one), `store.py` (SQLite through fieldkit.db), `categories.py`, `config.py`.
+- `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages), `api.py` (key-authenticated JSON), `auth.py` (Reddit connect), `reddit.py` (the Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items; `python -m webapp sync [--full]` runs one), `store.py` (SQLite through fieldkit.db), `categories.py`, `config.py`.
 - `export_saved.py` / `export_markdown.py` — export saved items to `saved_items.json` / `markdown/*.md` by category.
 - `categorize.py` — assigns categories, produces `saved_items_categorized.json`.
 - `bulk_unsave*.py` (`.py`, `_oauth.py`, `_1password.py`, `_standalone.py`) — several variants of a script to unsave items from Reddit; only one is likely current, check dates before using.

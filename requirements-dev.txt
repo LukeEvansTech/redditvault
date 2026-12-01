@@ -3,3 +3,5 @@ pytest
 # database file it opened for a given DATABASE_URL.
 flask-sqlalchemy==3.1.1
 sqlalchemy==2.1.9
+# The web app's test client
+httpx

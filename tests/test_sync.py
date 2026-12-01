@@ -52,7 +52,7 @@ def test_sync_running_follows_the_lock(app):
 
 
 def _ledger(app):
-    return app.extensions["vault_db"]
+    return app.state.db
 
 
 def _fake_reddit(app, pages):

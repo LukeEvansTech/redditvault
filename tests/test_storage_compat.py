@@ -4,12 +4,14 @@ opens what the old image wrote. The old code is tests/legacy_models.py (plain SQ
 
 # pylint: disable=redefined-outer-name,protected-access  # pytest fixtures; the helper reads store's tables
 
+import hashlib
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from tests import legacy_models as old
@@ -17,6 +19,7 @@ from webapp import store
 from webapp.app import create_app
 
 TABLES = ("users", "api_keys", "saved_items")
+HASH = hashlib.sha256(b"raw-key").hexdigest()
 FIXED = datetime(2026, 3, 4, 5, 6, 7, 123456)
 
 
@@ -188,9 +191,8 @@ def test_item_rows_are_identical_to_the_old_code(tmp_path, monkeypatch, changes)
     app = create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
-    with app.app_context():
-        store.upsert_user("u", "n", None, None, None)
-        store.insert_item(user_id=1, **fields)
+    store.upsert_user("u", "n", None, None, None)
+    store.insert_item(user_id=1, **fields)
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
@@ -223,10 +225,9 @@ def test_user_rows_are_identical_to_the_old_code(tmp_path, monkeypatch):
     app = create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
-    with app.app_context():
-        store.upsert_user("u", "n", "a", "r", expires)
-        _Clock.current = FIXED
-        store.update_user(1, last_sync_at=FIXED, sync_in_progress=True)
+    store.upsert_user("u", "n", "a", "r", expires)
+    _Clock.current = FIXED
+    store.update_user(1, last_sync_at=FIXED, sync_in_progress=True)
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
@@ -253,17 +254,16 @@ def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(
     app = create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
-    with app.app_context():
-        store.upsert_user("u", "n", None, None, None)
-        key = store.create_api_key(1, "h", "k")
-        store.insert_item(user_id=1, **ITEM)
-        assert store.user_for_key("h").id == 1
-        assert store.revoke_api_key(1, key.id)
-        store.set_state(
-            1,
-            "abc123",
-            {"reviewed": True, "notes": "[bucket] summary — ACTION", "archived": False},
-        )
+    store.upsert_user("u", "n", None, None, None)
+    key = store.create_api_key(1, "h", "k")
+    store.insert_item(user_id=1, **ITEM)
+    assert store.user_for_key("h").id == 1
+    assert store.revoke_api_key(1, key.id)
+    store.set_state(
+        1,
+        "abc123",
+        {"reviewed": True, "notes": "[bucket] summary — ACTION", "archived": False},
+    )
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
@@ -303,7 +303,7 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
                     category="Tech",
                 )
             )
-        s.add(old.ApiKey(user_id=1, key_hash="hash", name="cron"))
+        s.add(old.ApiKey(user_id=1, key_hash=HASH, name="cron"))
         s.commit()
 
     app = create_app(
@@ -313,34 +313,33 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
             {"DATABASE_URI": f"sqlite:///{path}", "SECRET_KEY": "x", "TESTING": True},
         )
     )
-    client = app.test_client()
-    with app.app_context():
-        user = store.get_user(1)
-        assert (user.username, user.sync_in_progress, user.is_token_expired()) == (
-            "luke",
-            False,
-            False,
-        )
-        assert [i.reddit_id for i in store.items_page(1, None, 1, 20).items] == [
-            "i2",
-            "i1",
-            "i0",
-        ]
-        assert store.subreddit_counts(1)[0] == {"name": "homelab", "count": 2}
-        assert store.get_item(1, "i0").created_utc == datetime(2025, 1, 1, 1, 2, 3, 4)
-        assert store.user_for_key("hash").id == 1
-    with client.session_transaction() as sess:
-        sess["_user_id"] = "1"
+    client = TestClient(app, follow_redirects=False)
+    user = store.get_user(1)
+    assert (user.username, user.sync_in_progress, user.is_token_expired()) == (
+        "luke",
+        False,
+        False,
+    )
+    assert [i.reddit_id for i in store.items_page(1, None, 1, 20).items] == [
+        "i2",
+        "i1",
+        "i0",
+    ]
+    assert store.subreddit_counts(1)[0] == {"name": "homelab", "count": 2}
+    assert store.get_item(1, "i0").created_utc == datetime(2025, 1, 1, 1, 2, 3, 4)
+    assert store.user_for_key(HASH).id == 1
+    key = {"X-API-Key": "raw-key"}
     assert client.get("/").status_code == 200
-    assert client.get("/api/stats").get_json()["total"] == 3
-    resp = client.post("/api/item/i1/state", json={"reviewed": True, "notes": "n"})
-    assert resp.get_json()["state"] == {
+    assert client.get("/api/stats", headers=key).json()["total"] == 3
+    resp = client.post(
+        "/api/item/i1/state", json={"reviewed": True, "notes": "n"}, headers=key
+    )
+    assert resp.json()["state"] == {
         "reviewed": True,
         "archived": False,
         "notes": "n",
     }
-    with app.app_context():
-        store.update_user(1, last_sync_at=datetime(2026, 1, 1))
+    store.update_user(1, last_sync_at=datetime(2026, 1, 1))
 
     with Session(engine) as s:  # the old code, after the new code wrote
         assert s.get(old.SavedItem, 2).reviewed is True

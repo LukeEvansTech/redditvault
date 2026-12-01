@@ -1,18 +1,19 @@
 """Reddit saved items sync service."""
 
+import logging
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
 from fieldkit import runs
-from flask import current_app
 
-from . import reddit, store
+from . import reddit, runtime, store
 from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
 
 RedditAPIError = reddit.RedditAPIError
+log = logging.getLogger(__name__)
 
 
 class RedditSyncService:
@@ -168,7 +169,7 @@ def sync_running() -> bool:
 
 def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     """
-    Sync saved items for a user. Can be called directly or queued via RQ.
+    Sync saved items for a user.
 
     Args:
         user_id: The user's database ID
@@ -208,7 +209,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
         if user.is_token_expired() and not refresh_access_token(user):
             return failed("Token refresh failed")
 
-        sync_service = RedditSyncService(user, current_app.config)
+        sync_service = RedditSyncService(user, runtime.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
         runs.source(ledger, run_id, "reddit", count=sync_service.read)
         runs.finish(ledger, run_id)
@@ -224,7 +225,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         # The stored text is written here: an exception's own text may hold anything.
-        current_app.logger.error(
+        log.error(
             "Sync error for user %s: %s", user.id, type(e).__name__
         )
         return failed("Sync failed unexpectedly")
@@ -236,7 +237,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
 
 def unsave_user_item(user_id: int, item_id: str) -> dict:
     """
-    Unsave an item for a user on Reddit and remove from local database.
+    Unsave an item for a user on Reddit and mark the local row archived.
 
     Args:
         user_id: The user's database ID
@@ -261,11 +262,11 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
             return {"error": "Token refresh failed"}
 
         # Unsave on Reddit
-        sync_service = RedditSyncService(user, current_app.config)
+        sync_service = RedditSyncService(user, runtime.config)
         sync_service.unsave_item(item.reddit_fullname)
 
-        # Remove from local database
-        store.delete_item(item.id)
+        # Keep the row: the vault holds what was removed from Reddit
+        store.set_state(user_id, item_id, {"archived": True})
 
         return {"status": "success"}
 
@@ -273,7 +274,7 @@ def unsave_user_item(user_id: int, item_id: str) -> dict:
         return {"error": str(e)}
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
-        current_app.logger.error(
+        log.error(
             "Unsave error for user %s, item %s: %s", user_id, item_id, type(e).__name__
         )
         return {"error": "Unsave failed unexpectedly"}

@@ -24,12 +24,12 @@ ENV PYTHONPATH=/app
 
 EXPOSE 5000
 
-# Use gunicorn with preload to handle DB initialization before workers fork
 # Run as non-root (least-privilege).
 RUN chown -R 1000:1000 /app
 USER 1000:1000
 # Health check via TCP socket on the listening port — no extra deps,
-# works for any uvicorn/gunicorn/asgi listener.
+# works for any asgi listener.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD python -c "import socket,sys;s=socket.socket();s.settimeout(2);s.connect(('127.0.0.1',5000));s.close()" || exit 1
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "120", "--preload", "webapp.app:app"]
+# One process: the sync lock is a file lock and the app keeps no state worth sharing.
+CMD ["uvicorn", "webapp.app:app", "--host", "0.0.0.0", "--port", "5000"]
