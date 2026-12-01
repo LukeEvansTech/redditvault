@@ -4,7 +4,6 @@
 
 import datetime as dt
 import importlib
-import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -18,13 +17,6 @@ from webapp.app import create_app
 from webapp.reddit import RedditAPIError
 
 from .conftest import wait_idle
-
-KEY_HEADER = "X-API-Key"
-
-
-@pytest.fixture
-def key(api_key):
-    return {KEY_HEADER: api_key[0]}
 
 
 @contextmanager
@@ -62,51 +54,19 @@ def test_sync_now_returns_while_the_sync_runs(client, app, user):
     assert "Syncing now" not in client.get("/").text
 
 
-def test_second_trigger_while_running_does_not_overlap(client, app, user, key):
+def test_second_trigger_while_running_does_not_overlap(client, app, user):
     with held_sync() as (reading, release):
         assert client.post("/sync").status_code == 303
         assert reading.wait(5)
         assert 'class="notice' in client.get("/").text
-        # another click, the CronJob's call and the schedule: each finds the lock held
+        # another click and the schedule: each finds the lock held
         client.post("/sync")
         assert "A sync is already running." in client.get("/").text
-        cron = client.post("/api/sync", json={}, headers=key)
-        assert (cron.status_code, cron.json()) == (
-            409,
-            {"error": "Sync already in progress"},
-        )
         assert sync.scheduled_sync()["error"] == "Sync already in progress"
         assert sync.sync_user_items(user.id)["error"] == "Sync already in progress"
         release.set()
         wait_idle(app)
     assert len(_runs(app)) == 1
-
-
-def test_api_sync_losing_the_race_is_409(client, app, user, key):
-    """The check passes, then the schedule takes the lock before the call does."""
-    with held_sync() as (reading, release):
-        threading.Thread(target=sync.scheduled_sync).start()
-        assert reading.wait(5)
-        with patch("webapp.sync.sync_running", return_value=False):
-            resp = client.post("/api/sync", json={}, headers=key)
-        assert (resp.status_code, resp.json()) == (
-            409,
-            {"error": "Sync already in progress"},
-        )
-        release.set()
-        wait_idle(app)
-
-
-def test_api_sync_still_runs_synchronously(client, app, user, key):
-    empty = {"data": {"children": [], "after": None}}
-    with patch(
-        "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
-    ):
-        resp = client.post("/api/sync", json={}, headers=key)
-    assert (resp.status_code, resp.json()["status"]) == (200, "success")
-    assert [r["status"] for r in _runs(app)] == [
-        "success"
-    ]  # finished before it answered
 
 
 def test_failed_background_sync_is_a_failed_run(client, app, user):
@@ -160,11 +120,7 @@ def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
         client.post("/sync")
         assert reading.wait(5)
         assert 'http-equiv="refresh"' in client.get("/").text
-        made = client.post("/settings/api-keys", data={"name": "k"})
-        assert made.status_code == 200
-        assert re.search(r"<code>[0-9a-f]{64}</code>", made.text)  # the key, shown once
-        assert 'http-equiv="refresh"' not in made.text
-        assert 'http-equiv="refresh"' not in client.get("/settings/api-keys").text
+        assert 'http-equiv="refresh"' not in client.get("/search?q=x").text
         release.set()
         wait_idle(app)
 

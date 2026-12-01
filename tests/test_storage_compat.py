@@ -231,18 +231,14 @@ def test_user_rows_are_identical_to_the_old_code(tmp_path, monkeypatch):
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
-def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(
+def test_state_updates_are_identical_to_the_old_code_beside_an_unread_key_row(
     tmp_path, monkeypatch
 ):
     old_path = _old_file(tmp_path / "old.db")
     with Session(create_engine(f"sqlite:///{old_path}")) as s:
         s.add(old.User(reddit_id="u", username="n", created_at=FIXED, updated_at=FIXED))
-        s.add(old.ApiKey(user_id=1, key_hash="h", name="k", created_at=FIXED))
         s.add(old.SavedItem(user_id=1, **ITEM))
         s.commit()
-        key = s.get(old.ApiKey, 1)
-        key.last_used_at = FIXED
-        key.is_active = False
         item = s.get(old.SavedItem, 1)
         item.reviewed = True
         item.notes = "[bucket] summary — ACTION"
@@ -255,10 +251,7 @@ def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
     store.upsert_user("u", "n", None, None, None)
-    key = store.create_api_key(1, "h", "k")
     store.insert_item(user_id=1, **ITEM)
-    assert store.user_for_key("h").id == 1
-    assert store.revoke_api_key(1, key.id)
     store.set_state(
         1,
         "abc123",
@@ -327,18 +320,10 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
     ]
     assert store.subreddit_counts(1)[0] == {"name": "homelab", "count": 2}
     assert store.get_item(1, "i0").created_utc == datetime(2025, 1, 1, 1, 2, 3, 4)
-    assert store.user_for_key(HASH).id == 1
-    key = {"X-API-Key": "raw-key"}
     assert client.get("/").status_code == 200
-    assert client.get("/api/stats", headers=key).json()["total"] == 3
-    resp = client.post(
-        "/api/item/i1/state", json={"reviewed": True, "notes": "n"}, headers=key
-    )
-    assert resp.json()["state"] == {
-        "reviewed": True,
-        "archived": False,
-        "notes": "n",
-    }
+    assert client.post("/item/i1/review").status_code == 303
+    assert store.get_item(1, "i1").reviewed is True
+    store.set_state(1, "i1", {"notes": "n"})
     store.update_user(1, last_sync_at=datetime(2026, 1, 1))
 
     with Session(engine) as s:  # the old code, after the new code wrote
@@ -346,4 +331,4 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
         assert s.get(old.SavedItem, 2).notes == "n"
         assert s.get(old.SavedItem, 1).reviewed is False
         assert s.get(old.User, 1).last_sync_at == datetime(2026, 1, 1)
-        assert s.get(old.ApiKey, 1).last_used_at is not None
+        assert s.get(old.ApiKey, 1).last_used_at is None  # no longer touched

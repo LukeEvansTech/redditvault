@@ -19,14 +19,14 @@ light and dark.
 The app has no sign-in of its own. Reach it only through an authenticating
 gateway, or on localhost. The Docker examples below publish the port on
 127.0.0.1 only; do not change that to a public address, because anyone who can
-reach the port can read your saved items and create API keys.
+reach the port can read your saved items.
 
-The pages and the key routes also refuse any `Host` header that is not an
-allowed host, which stops a hostile name that resolves to your machine from
-reading the vault. By default the allowed hosts are `localhost`, `127.0.0.1`,
-`[::1]` and the host of `REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a
-comma-separated list of hostnames (no ports) to replace that list. `/health`,
-`/metrics` and the API-key routes accept any host.
+The pages also refuse any `Host` header that is not an allowed host, which stops
+a hostile name that resolves to your machine from reading the vault. By default
+the allowed hosts are `localhost`, `127.0.0.1`, `[::1]` and the host of
+`REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a comma-separated list of
+hostnames (no ports) to replace that list. `/health` and `/metrics` accept any
+host.
 
 ## Quick Start
 
@@ -91,10 +91,10 @@ services:
 With the schedule on, the app runs an incremental sync once a day and, when it
 starts, one more if a scheduled time passed while it was down. **Sync now** and
 connecting Reddit start a sync in the background and return at once. Every
-trigger takes the same lock, so two syncs never overlap: `POST /api/sync` (the
-CronJob's call, with an API key) still runs in the request and answers
-`409 {"error": "Sync already in progress"}` when one is running. A sync never
+trigger takes the same lock, so two syncs never overlap. A sync never
 un-archives an item, and a failed sync is recorded as failed in the run ledger.
+There are no API keys and no JSON API: the app answers its pages, `/health` and
+`/metrics`.
 
 ## Development
 

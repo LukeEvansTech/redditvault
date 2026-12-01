@@ -9,10 +9,32 @@ import pytest
 from fastapi.testclient import TestClient
 from fieldkit import runs
 from webapp import store
-from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 
 from .fake_reddit import FakeReddit
+
+ENV_NAMES = (
+    "SECRET_KEY",
+    "DATABASE_URL",
+    "ALLOWED_HOSTS",
+    "REDDIT_CLIENT_ID",
+    "REDDIT_CLIENT_SECRET",
+    "REDDIT_REDIRECT_URI",
+    "REDDIT_USER_AGENT",
+    "REDDITVAULT_SCHEDULER",
+    "REDDITVAULT_SCHEDULE",
+    "REDDITVAULT_TZ",
+    "TZ",
+    "APP_VERSION",
+)
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch, tmp_path):
+    """No inherited setting reaches a test, and a relative path lands in a temporary directory."""
+    for name in ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(tmp_path)
 
 
 class TestConfig:  # pylint: disable=too-few-public-methods
@@ -76,13 +98,6 @@ def saved_item(app, user):
         category="Self-Hosting & Homelab",
     )
     return store.get_item(user.id, "abc123")
-
-
-@pytest.fixture
-def api_key(app, user):
-    raw_key, key_hash = generate_api_key()
-    key = store.create_api_key(user.id, key_hash, "test-key")
-    return raw_key, key
 
 
 @pytest.fixture

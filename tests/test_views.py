@@ -138,17 +138,6 @@ def test_unsave_failure_keeps_the_row_unarchived(client, user, saved_item):
     assert "Unsave failed" in client.get("/").text
 
 
-def test_api_keys_page_and_create_and_revoke(client, user):
-    assert client.get("/settings/api-keys").status_code == 200
-    made = client.post("/settings/api-keys", data={"name": "cron"})
-    assert made.status_code == 200
-    key = made.text.split("<code>")[1].split("</code>")[0]
-    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 200
-    key_id = store.list_api_keys(user.id)[0].id
-    assert client.post(f"/settings/api-keys/{key_id}/revoke").status_code == 303
-    assert client.get("/api/stats", headers={"X-API-Key": key}).status_code == 401
-
-
 def _fields(user, reddit_id, subreddit="homelab"):
     return {
         "user_id": user.id,
@@ -172,23 +161,12 @@ def test_unsave_from_another_origin_is_refused(client, user, saved_item):
     assert "Unsave failed" not in client.get("/").text  # it never even tried
 
 
-def test_revoke_from_another_origin_is_refused(client, user, api_key):
-    key_id = api_key[1].id
-    assert (
-        client.post(f"/settings/api-keys/{key_id}/revoke", headers=EVIL).status_code
-        == 403
-    )
-    assert store.list_api_keys(user.id)[0].is_active is True
-
-
 @pytest.mark.parametrize(
     "path,method",
     [
         ("/sync", "post"),
         ("/item/abc123/review", "post"),
-        ("/settings/api-keys", "post"),
-        ("/api/keys", "post"),
-        ("/api/keys/1", "delete"),
+        ("/item/abc123/unsave", "post"),
     ],
 )
 def test_every_browser_mutation_checks_the_origin(
@@ -208,14 +186,6 @@ def test_review_from_the_same_origin_or_no_origin_works(client, user, saved_item
         client.post(f"/item/{saved_item.reddit_id}/review").status_code == 303
     )  # curl
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
-
-
-def test_the_cronjob_call_is_not_affected(client, api_key, user, reddit_server):
-    reddit_server.on(
-        "GET /user/testuser/saved", (200, {}, {"data": {"children": [], "after": None}})
-    )
-    resp = client.post("/api/sync", json={}, headers={"X-API-Key": api_key[0]})
-    assert resp.status_code == 200
 
 
 def test_home_search_keeps_the_archived_toggle(client, user, saved_item):
