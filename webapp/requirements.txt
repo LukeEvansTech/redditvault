@@ -5,8 +5,5 @@ gunicorn==27.0.1
 # Authentication
 flask-login==0.6.3
 
-# HTTP client
-requests==2.34.2
-
 # Run ledger and sync lock
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.5.0
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.7.0

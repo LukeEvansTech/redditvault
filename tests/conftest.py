@@ -5,9 +5,12 @@
 from datetime import datetime, timedelta
 
 import pytest
+from fieldkit import net
 from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
+
+from .fake_reddit import FakeReddit
 
 
 class TestConfig:
@@ -85,3 +88,23 @@ def auth_client(client, user):
     with client.session_transaction() as sess:
         sess["_user_id"] = str(user.id)
     return client
+
+
+@pytest.fixture
+def reddit_server(app):
+    """A fake Reddit, with the app pointed at it and its waits recorded instead of slept."""
+    server = FakeReddit()
+    server.waits = []
+    app.config.update(
+        REDDIT_AUTH_BASE=server.url,
+        REDDIT_API_BASE=server.url,
+        REDDIT_SLEEP=server.waits.append,
+        REDDIT_RETRY=net.Retry(
+            attempts=3,
+            backoff=0,
+            statuses=frozenset({429}),
+            sleep=server.waits.append,
+        ),
+    )
+    yield server
+    server.close()

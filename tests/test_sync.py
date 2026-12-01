@@ -2,13 +2,12 @@
 
 # pylint: disable=protected-access,redefined-outer-name  # tests call internals; pytest fixtures
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from fieldkit import runs
 from webapp import store
 from webapp.sync import (
     RedditAPIError,
-    RedditSyncService,
     sync_running,
     sync_user_items,
     unsave_user_item,
@@ -18,21 +17,6 @@ from webapp.sync import (
 def test_reddit_api_error():
     err = RedditAPIError("Token expired")
     assert str(err) == "Token expired"
-
-
-def test_sync_service_init(app, user):
-    config = {"REDDIT_USER_AGENT": "TestAgent/1.0"}
-    service = RedditSyncService(user, config)
-    assert service.user == user
-    assert "Bearer" in service.headers["Authorization"]
-
-
-def test_check_rate_limit(app, user):
-    service = RedditSyncService(user, {})
-    response = MagicMock()
-    response.headers = {"x-ratelimit-remaining": "50", "x-ratelimit-reset": "10"}
-    service._check_rate_limit(response)
-    assert service.rate_limit_remaining == 50
 
 
 def test_sync_user_items_user_not_found(app):
@@ -57,7 +41,7 @@ def test_triage_scripts_call_shape(app, user):
 
 def test_sync_start_failure_clears_flag(app, user):
     with patch("webapp.sync.runs.start", side_effect=RuntimeError("disk full")):
-        assert sync_user_items(user.id)["error"] == "disk full"
+        assert sync_user_items(user.id)["error"] == "Sync failed unexpectedly"
     assert store.get_user(user.id).sync_in_progress is False
 
 
@@ -73,7 +57,11 @@ def _ledger(app):
 
 def _fake_reddit(app, pages):
     """Stand in for Reddit: each call to the API returns the next page."""
-    return patch.object(RedditSyncService, "_make_request", side_effect=pages)
+    if pages and isinstance(pages[0], Exception):
+        return patch("webapp.sync.reddit.saved_pages", side_effect=pages[0])
+    return patch(
+        "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter(pages)
+    )
 
 
 def _post(i):

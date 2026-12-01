@@ -1,0 +1,279 @@
+"""The Reddit client against a fake Reddit server: what Reddit receives, and what the app does
+with each answer."""
+
+# pylint: disable=redefined-outer-name  # pytest fixtures are injected by parameter name
+
+import base64
+import logging
+from datetime import datetime, timedelta
+
+import pytest
+from fieldkit import net, runs
+from webapp import __main__ as cli
+from webapp import reddit, store
+from webapp.auth import refresh_access_token
+from webapp.config import Config
+from webapp.sync import RedditSyncService, sync_user_items, unsave_user_item
+
+from .test_sync import _post
+
+TOKEN = "tok-SECRET-123"
+REFRESH = "ref-SECRET-456"
+UA = "TestAgent/1.0"
+SAVED = "GET /user/testuser/saved"
+ACCESS = "POST /api/v1/access_token"
+BASIC = "Basic " + base64.b64encode(b"test-client-id:test-client-secret").decode()
+FORM = "application/x-www-form-urlencoded"
+
+
+def _page(*ids, after=None):
+    return {"data": {"children": [_post(i) for i in ids], "after": after}}
+
+
+def _ok(body):
+    return (200, {}, body)
+
+
+@pytest.fixture
+def cfg(reddit_server, config):
+    return reddit.Settings.from_mapping(
+        {
+            "REDDIT_CLIENT_ID": config.REDDIT_CLIENT_ID,
+            "REDDIT_CLIENT_SECRET": config.REDDIT_CLIENT_SECRET,
+            "REDDIT_REDIRECT_URI": "https://vault.example/auth/callback",
+            "REDDIT_USER_AGENT": UA,
+            "REDDIT_AUTH_BASE": reddit_server.url,
+            "REDDIT_API_BASE": reddit_server.url,
+            "REDDIT_SLEEP": reddit_server.waits.append,
+        }
+    )
+
+
+@pytest.fixture
+def token_user(user):
+    """The signed-in user, holding a token the tests look for in logs and the ledger."""
+    store.update_user(user.id, access_token=TOKEN, refresh_token=REFRESH)
+    return store.get_user(user.id)
+
+
+def _arrived(r):
+    """What a request carried that Reddit can see (the transport's own headers left out)."""
+    keep = ("authorization", "user-agent", "content-type", "accept")
+    return (
+        r["method"],
+        r["target"],
+        {k: v for k, v in r["headers"].items() if k in keep},
+        r["body"],
+    )
+
+
+def test_what_reddit_receives_is_what_the_old_code_sent(reddit_server, cfg):
+    """The values are what the old requests-based code put on the wire (recorded from it)."""
+    for call in (ACCESS, "GET /api/v1/me", SAVED, "POST /api/unsave"):
+        reddit_server.on(call, _ok({"data": {"children": [], "after": None}}))
+    reddit.exchange_code(cfg, "CODE")
+    reddit.refresh(cfg, "REF")
+    reddit.me(cfg, "TOK")
+    list(reddit.saved_pages(cfg, "TOK", "testuser"))
+    reddit.unsave(cfg, "TOK", "t3_abc")
+    on_wire = [_arrived(r) for r in reddit_server.requests]
+    token = {"authorization": BASIC, "user-agent": UA, "content-type": FORM}
+    bearer = {"authorization": "Bearer TOK", "user-agent": UA}
+    star = {"accept": "*/*"}
+    assert on_wire == [
+        (
+            "POST",
+            "/api/v1/access_token",
+            {**token, **star},
+            "grant_type=authorization_code&code=CODE"
+            "&redirect_uri=https%3A%2F%2Fvault.example%2Fauth%2Fcallback",
+        ),
+        (
+            "POST",
+            "/api/v1/access_token",
+            {**token, **star},
+            "grant_type=refresh_token&refresh_token=REF",
+        ),
+        ("GET", "/api/v1/me", {**bearer, **star}, ""),
+        ("GET", "/user/testuser/saved?limit=100", {**bearer, **star}, ""),
+        (
+            "POST",
+            "/api/unsave",
+            {**bearer, "content-type": FORM, **star},
+            "id=t3_abc",
+        ),
+    ]
+
+
+def test_second_page_asks_with_after(reddit_server, cfg):
+    reddit_server.on(SAVED, _ok(_page(1, after="t3_p1")), _ok(_page(2)))
+    got = list(reddit.saved_pages(cfg, "TOK", "testuser"))
+    assert len(got) == 2
+    assert reddit_server.requests[1]["target"] == "/user/testuser/saved?limit=100&after=t3_p1"
+    assert reddit_server.waits == [0.5]
+
+
+def test_authorize_url_is_unchanged(cfg):
+    url = reddit.authorize_url(cfg, "STATE")
+    assert url == (
+        f"{cfg.auth_base}/api/v1/authorize?client_id=test-client-id&response_type=code"
+        "&state=STATE&redirect_uri=https%3A%2F%2Fvault.example%2Fauth%2Fcallback"
+        "&duration=permanent&scope=identity+history+read+save"
+    )
+
+
+def test_login_redirect_keeps_client_id_and_scopes(client):
+    location = client.get("/auth/login").headers["Location"]
+    assert location.startswith("https://www.reddit.com/api/v1/authorize?client_id=test-client-id&")
+    assert "scope=identity+history+read+save" in location
+    assert "redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fauth%2Fcallback" in location
+
+
+def test_sync_stores_every_page(app, reddit_server, token_user):
+    reddit_server.on(SAVED, _ok(_page(1, 2, after="t3_p2")), _ok(_page(3)))
+    result = sync_user_items(token_user.id)
+    assert (result["status"], result["new_items"]) == ("success", 3)
+    assert store.get_item(token_user.id, "p3") is not None
+    run = app.extensions["vault_db"].one("SELECT * FROM runs")
+    assert (run["status"], run["listings"]) == ("success", 3)
+
+
+def test_pacing_waits_for_the_reset_when_few_calls_remain(app, reddit_server, token_user):
+    low = {"x-ratelimit-remaining": "2.0", "x-ratelimit-reset": "9"}
+    reddit_server.on(SAVED, (200, low, _page(1)))
+    sync_user_items(token_user.id)
+    assert reddit_server.waits == [9.0]
+
+
+def test_401_refreshes_the_token_then_retries_once(app, reddit_server, token_user):
+    reddit_server.on(SAVED, (401, {}, {}), _ok(_page(1)))
+    reddit_server.on(ACCESS, _ok({"access_token": "tok-NEW", "expires_in": 3600}))
+    result = sync_user_items(token_user.id)
+    assert result["status"] == "success"
+    asked = [r["headers"]["authorization"] for r in reddit_server.to(SAVED)]
+    assert asked == [f"Bearer {TOKEN}", "Bearer tok-NEW"]
+    assert reddit_server.to(ACCESS)[0]["body"] == f"grant_type=refresh_token&refresh_token={REFRESH}"
+    assert store.get_user(token_user.id).access_token == "tok-NEW"
+
+
+def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
+    reddit_server.on(SAVED, (401, {}, {}))
+    reddit_server.on(ACCESS, _ok({"access_token": "tok-NEW", "expires_in": 3600}))
+    assert sync_user_items(token_user.id)["error"] == "Token expired"
+    assert len(reddit_server.to(SAVED)) == 2  # one retry, not a loop
+    assert len(reddit_server.to(ACCESS)) == 1
+    assert app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "failed"
+
+
+def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
+    reddit_server.on(SAVED, (403, {}, {}))
+    result = sync_user_items(token_user.id)
+    assert result["error"].startswith("Insufficient permissions")
+    assert len(reddit_server.to(SAVED)) == 1
+    run = app.extensions["vault_db"].one("SELECT status FROM runs")
+    assert run["status"] == "failed"
+
+
+def test_429_that_clears_honours_retry_after(app, reddit_server, token_user):
+    reddit_server.on(SAVED, (429, {"Retry-After": "7"}, {}), _ok(_page(1)))
+    assert sync_user_items(token_user.id)["status"] == "success"
+    assert reddit_server.waits == [7.0]
+    assert len(reddit_server.to(SAVED)) == 2
+
+
+def test_429_that_never_clears_gives_up_and_keeps_stored_items(app, reddit_server, token_user):
+    reddit_server.on(
+        SAVED, _ok(_page(1, after="t3_p1")), (429, {"Retry-After": "1"}, {})
+    )
+    result = sync_user_items(token_user.id)
+    assert result["error"] == "Reddit is rate limiting requests; gave up after 3 attempts"
+    assert len(reddit_server.to(SAVED)) == 1 + 3  # the first page, then the attempts
+    ledger = app.extensions["vault_db"]
+    assert ledger.one("SELECT status FROM runs")["status"] == "failed"
+    assert ledger.one("SELECT error FROM run_sources")["error"] == result["error"]
+    assert runs.last_success(ledger) == 0
+    assert store.get_item(token_user.id, "p1") is not None  # already stored, still there
+
+
+def test_refresh_stores_the_new_tokens(app, reddit_server, cfg, token_user):
+    reddit_server.on(
+        ACCESS, _ok({"access_token": "tok-NEW", "expires_in": 60, "refresh_token": "ref-NEW"})
+    )
+    assert refresh_access_token(token_user, cfg) is True
+    row = store.get_user(token_user.id)
+    assert (row.access_token, row.refresh_token) == ("tok-NEW", "ref-NEW")
+    assert row.token_expires_at > datetime.utcnow()
+
+
+def test_refresh_failure_is_false_and_not_retried(app, reddit_server, cfg, token_user):
+    reddit_server.on(ACCESS, (429, {}, {}))
+    assert refresh_access_token(token_user, cfg) is False
+    assert len(reddit_server.to(ACCESS)) == 1
+
+
+def test_unsave_is_repeated_after_a_429_but_the_token_post_is_not(reddit_server, cfg):
+    reddit_server.on("POST /api/unsave", (429, {"Retry-After": "1"}, {}), _ok({}))
+    reddit.unsave(cfg, "TOK", "t3_abc")
+    assert len(reddit_server.to("POST /api/unsave")) == 2
+    reddit_server.on(ACCESS, (429, {}, {}))
+    with pytest.raises(reddit.RedditAPIError):
+        reddit.exchange_code(cfg, "CODE")
+    assert len(reddit_server.to(ACCESS)) == 1
+
+
+def test_unsave_user_item_removes_the_row(app, reddit_server, token_user, saved_item):
+    assert unsave_user_item(token_user.id, "abc123") == {"status": "success"}
+    assert reddit_server.requests[0]["body"] == "id=t3_abc123"
+    assert store.get_item(token_user.id, "abc123") is None
+
+
+def test_service_still_takes_a_config_mapping(token_user, cfg):
+    assert RedditSyncService(token_user, {"REDDIT_USER_AGENT": UA}).cfg.user_agent == UA
+
+
+@pytest.mark.parametrize("failure", ["forbidden", "rate-limited", "crash"])
+def test_no_secret_reaches_a_log_or_the_ledger(
+    app, reddit_server, token_user, caplog, monkeypatch, failure
+):
+    caplog.set_level(logging.DEBUG)
+    if failure == "forbidden":
+        reddit_server.on(SAVED, (403, {}, {}))
+    elif failure == "rate-limited":
+        reddit_server.on(SAVED, (429, {}, {}))
+    else:
+        reddit_server.on(SAVED, _ok(_page(1)))
+
+        def boom(**_fields):
+            raise RuntimeError(f"disk said {TOKEN} {REFRESH} test-client-secret")
+
+        monkeypatch.setattr(store, "insert_item", boom)
+    assert "error" in sync_user_items(token_user.id)
+    ledger = app.extensions["vault_db"]
+    rows = [dict(r) for t in ("runs", "run_sources") for r in ledger.all(f"SELECT * FROM {t}")]
+    assert rows and all(r for r in rows)
+    seen = str(rows) + "".join(r.getMessage() for r in caplog.records)
+    for secret in (TOKEN, REFRESH, "test-client-secret", BASIC.split()[1]):
+        assert secret not in seen
+    assert any(r["status"] == "failed" for r in rows if "status" in r)
+
+
+def test_cli_sync_runs_through_the_ledger(tmp_path, reddit_server, monkeypatch, capsys):
+    monkeypatch.setattr(Config, "DATABASE_URI", f"sqlite:///{tmp_path}/vault.db")
+    monkeypatch.setattr(Config, "SECRET_KEY", "x")
+    monkeypatch.setattr(Config, "REDDIT_API_BASE", reddit_server.url, raising=False)
+    monkeypatch.setattr(Config, "REDDIT_SLEEP", reddit_server.waits.append, raising=False)
+    assert cli.main(["sync"]) == 1  # nobody has connected Reddit yet
+    app = cli.create_app()
+    with app.app_context():
+        store.upsert_user("t1", "testuser", TOKEN, REFRESH, datetime.utcnow() + timedelta(hours=1))
+    reddit_server.on(SAVED, _ok(_page(1)))
+    assert cli.main(["sync", "--full"]) == 0
+    assert '"new_items": 1' in capsys.readouterr().out
+    with app.app_context():
+        assert app.extensions["vault_db"].one("SELECT status FROM runs")["status"] == "success"
+    reddit_server.on(SAVED, (403, {}, {}))
+    assert cli.main(["sync"]) == 1
+
+
+def test_net_is_the_only_transport():
+    assert reddit.RETRY.statuses == frozenset({429}) and isinstance(reddit.RETRY, net.Retry)
