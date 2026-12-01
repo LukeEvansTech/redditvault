@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from . import store
 from .api_auth import browser_guard, generate_api_key
 from .auth import flash
-from .sync import sync_running, sync_user_items, unsave_user_item
+from .sync import start_sync, sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(browser_guard)])
 PER_PAGE = 20
@@ -31,6 +31,19 @@ def ago(stamp: datetime | None) -> str:
     if mins < 60 * 36:
         return f"{mins // 60} h ago"
     return f"{mins // 1440} days ago"
+
+
+def last_failure() -> dict | None:
+    """The most recent finished run's error, or None when it succeeded (or none ran yet)."""
+    row = store.get_db().one(
+        "SELECT status, error FROM runs WHERE status NOT IN ('running', 'interrupted')"
+        " ORDER BY id DESC LIMIT 1"
+    )
+    if row is None or row["status"] != "failed":
+        return None
+    error = row["error"] or "no reason recorded"
+    auth = any(w in error.lower() for w in ("token", "unauthor", "401", "403"))
+    return {"error": error.rstrip("."), "reconnect": auth}
 
 
 def href(request: Request, **params) -> str:
@@ -53,6 +66,7 @@ def render(request: Request, template: str, nav: str, **ctx):
     context = {
         "nav": nav,
         "user": user,
+        "syncing": sync_running(),
         "notices": notices,
         "version": os.environ.get("APP_VERSION", "dev"),
         "href": lambda **p: href(request, **p),
@@ -86,6 +100,7 @@ def index(
         request,
         "index.html",
         "saved",
+        last_failure=last_failure(),
         categories=store.category_counts(user.id, show),
         subreddits=store.subreddit_counts(user.id, show),
         pagination=pagination,
@@ -183,20 +198,12 @@ def unsave(
 
 @router.post("/sync")
 def sync(request: Request):
-    """Sync now: the same incremental sync the daily job runs."""
+    """Sync now: the same incremental sync the daily job runs, started in the background."""
     user = _owner()
-    if sync_running():
-        flash(request, "A sync is already running.", "info")
+    if start_sync(user):
+        flash(request, "Sync started. This page updates when it finishes.", "ok")
     else:
-        result = sync_user_items(user.id)
-        if "error" in result:
-            flash(request, f"Sync failed: {result['error']}", "error")
-        else:
-            flash(
-                request,
-                f"Synced: {result['new_items']} new, {result['updated_items']} updated.",
-                "ok",
-            )
+        flash(request, "A sync is already running.", "info")
     return RedirectResponse("/", status_code=303)
 
 

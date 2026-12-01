@@ -1,6 +1,8 @@
 """Reddit saved items sync service."""
 
+import contextlib
 import logging
+import threading
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -163,17 +165,22 @@ def sync_running() -> bool:
     """True when another sync is alive. The file lock is the truth: the persisted
     ``sync_in_progress`` flag survives a dead worker, so it is never trusted on its own.
     """
-    with runs.only(open_ledger()) as mine:
-        return not mine
+    return runs.busy(open_ledger())
 
 
-def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
+ALREADY_RUNNING = "Sync already in progress"
+
+
+def sync_user_items(
+    user_id: int, full_sync: bool = False, trigger: str = "manual"
+) -> dict:
     """
-    Sync saved items for a user.
+    Sync saved items for a user, in this thread.
 
     Args:
         user_id: The user's database ID
         full_sync: Whether to do a full sync or incremental
+        trigger: What started it, as the run ledger records it
 
     Returns:
         Dict with status and counts
@@ -186,12 +193,54 @@ def sync_user_items(user_id: int, full_sync: bool = False) -> dict:
     ledger = open_ledger()
     with runs.only(ledger) as mine:
         if not mine:
-            return {"error": "Sync already in progress"}
+            return {"error": ALREADY_RUNNING}
         # Holding the lock means no sync is alive, so a true flag is stale: _run_sync resets it.
-        return _run_sync(ledger, user, full_sync)
+        return _run_sync(ledger, user, full_sync, trigger)
 
 
-def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
+def start_sync(user: store.User, trigger: str = "manual") -> bool:
+    """Start an incremental sync on a background thread and return at once.
+
+    The lock is taken here, before the thread starts, so a page rendered right after this
+    returns already shows the sync as running. False: another sync holds the lock.
+    """
+    ledger = open_ledger()
+    hold = contextlib.ExitStack()  # the lock outlives this call: the thread releases it
+    if not hold.enter_context(runs.only(ledger)):
+        hold.close()
+        return False
+
+    def work() -> None:
+        try:
+            _run_sync(ledger, user, False, trigger)
+        except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001
+            # The run is already recorded as failed; a ledger that cannot be written is all
+            # that reaches here.
+            log.error("Background sync crashed")
+        finally:
+            hold.close()
+
+    try:
+        threading.Thread(target=work, name="sync", daemon=True).start()
+    except BaseException:
+        hold.close()
+        raise
+    return True
+
+
+def scheduled_sync(trigger: str = "schedule") -> dict | None:
+    """The daily job: an incremental sync of the vault's one account, if it is connected."""
+    user = store.find_user()
+    if user is None:
+        log.info("Scheduled sync skipped: Reddit is not connected")
+        return None
+    result = sync_user_items(user.id, False, trigger)
+    if "error" in result:
+        log.error("Scheduled sync failed: %s", result["error"])
+    return result
+
+
+def _run_sync(ledger, user: store.User, full_sync: bool, trigger: str) -> dict:
     """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
     run_id = None
 
@@ -203,7 +252,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
 
     try:
         store.update_user(user.id, sync_in_progress=True)
-        run_id = runs.start(ledger, "manual")
+        run_id = runs.start(ledger, trigger)
 
         # Check if token needs refresh
         if user.is_token_expired() and not refresh_access_token(user):

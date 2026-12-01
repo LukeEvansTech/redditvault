@@ -44,14 +44,18 @@ def stats(user: store.User = Depends(api_user)):
 def trigger_sync(body: dict | None = Body(None), user: store.User = Depends(api_user)):
     """Trigger a sync of saved items."""
     from .sync import (  # pylint: disable=import-outside-toplevel
+        ALREADY_RUNNING,
         sync_running,
         sync_user_items,
     )
 
     if sync_running():
-        return JSONResponse({"error": "Sync already in progress"}, status_code=409)
+        return JSONResponse({"error": ALREADY_RUNNING}, status_code=409)
 
-    return sync_user_items(user.id, bool(body and body.get("full", False)))
+    result = sync_user_items(user.id, bool(body and body.get("full", False)))
+    if result.get("error") == ALREADY_RUNNING:  # lost the race to the schedule
+        return JSONResponse(result, status_code=409)
+    return result
 
 
 @router.post("/api/item/{item_id}/unsave")

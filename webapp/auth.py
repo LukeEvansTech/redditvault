@@ -73,7 +73,15 @@ def callback(request: Request):
         datetime.now(UTC).replace(tzinfo=None)
         + timedelta(seconds=tokens["expires_in"]),
     )
-    flash(request, f"Connected u/{user.username}.", "ok")
+    # sync imports this module for the token refresh: import it only when it is needed
+    from . import sync  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    if sync.start_sync(user, "connect"):
+        flash(
+            request, f"Connected u/{user.username}. Syncing your saved items now.", "ok"
+        )
+    else:
+        flash(request, f"Connected u/{user.username}. A sync is already running.", "ok")
     return RedirectResponse("/", status_code=302)
 
 

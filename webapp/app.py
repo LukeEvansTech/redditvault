@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Web UI for browsing Reddit saved items."""
 
+import asyncio
+import logging
 import os
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from fieldkit import design, metrics, runs
+from fieldkit import design, metrics, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import api, auth, runtime, views
+from . import api, auth, runtime, store, sync, views
 from .api_auth import ApiError
 from .config import Config
 from .ledger import open_ledger
@@ -31,13 +33,46 @@ class VaultApp(FastAPI):
         yield self
 
 
+log = logging.getLogger(__name__)
+
+
+def _start_schedule(settings: dict):
+    """The daily sync, and a catch-up when a restart cost today's. None when switched off."""
+    if not settings.get("SCHEDULER", False):
+        return None
+    expr, tz = settings["SYNC_SCHEDULE"], settings["SYNC_TIMEZONE"]
+    ledger = open_ledger()
+    handle = scheduler.start(expr, tz, sync.scheduled_sync, "sync")
+    user = store.find_user()
+    if user and scheduler.missed(expr, tz, runs.last_started(ledger)):
+        log.info("Catching up the sync a restart cost")
+        sync.start_sync(user, "start")
+    return handle
+
+
 def create_app(config_class=Config) -> VaultApp:
     """Application factory."""
     settings = {k: getattr(config_class, k) for k in dir(config_class) if k.isupper()}
     runtime.config = settings
     runtime.db = open_db(settings["DATABASE_URI"], str(runtime.INSTANCE_PATH))
 
-    app = VaultApp(title="redditvault", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_app):
+        # Database and lock work: off the event loop.
+        handle = await asyncio.to_thread(_start_schedule, settings)
+        try:
+            yield
+        finally:
+            if handle:
+                handle.stop()
+
+    app = VaultApp(
+        title="redditvault",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     app.config = settings
     app.state.db = runtime.db
     # The session only carries the short OAuth state and queued notices.

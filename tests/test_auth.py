@@ -2,7 +2,6 @@
 
 # pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
 
-import re
 from urllib.parse import parse_qs, urlparse
 
 from webapp import store
@@ -50,8 +49,7 @@ def test_callback_connects_the_account(client, reddit_server):
     user = store.find_user()
     assert (user.username, user.access_token, user.refresh_token) == ("luke", "a", "r")
     page = client.get("/").text
-    assert "Connected u/luke." in page
-    assert re.search(r"u/luke · synced never", page)
+    assert "Connected u/luke. Syncing your saved items now." in page
     assert "Connected u/luke." not in client.get("/").text  # a notice shows once
 
 
