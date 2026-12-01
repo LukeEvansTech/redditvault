@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% from "_entry.html" import entry, archive_toggle %}
 {% block title %}{{ 'r/' ~ current_subreddit if current_subreddit else 'Saved' }}{% endblock %}
+{% block head %}{% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
+{% if last_failure %}
+<p class="notice error" role="alert">The last sync failed: {{ last_failure.error }}.{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
+{% endif %}
 <form class="filters" method="get" action="/search">
   <label class="grow"><span>Search</span>
     <input class="input" type="search" name="q" placeholder="Title, text or subreddit"></label>

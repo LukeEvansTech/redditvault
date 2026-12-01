@@ -33,6 +33,19 @@ def ago(stamp: datetime | None) -> str:
     return f"{mins // 1440} days ago"
 
 
+def last_failure() -> dict | None:
+    """The most recent finished run's error, or None when it succeeded (or none ran yet)."""
+    row = store.get_db().one(
+        "SELECT status, error FROM runs WHERE status NOT IN ('running', 'interrupted')"
+        " ORDER BY id DESC LIMIT 1"
+    )
+    if row is None or row["status"] != "failed":
+        return None
+    error = row["error"] or "no reason recorded"
+    auth = any(w in error.lower() for w in ("token", "unauthor", "401", "403"))
+    return {"error": error.rstrip("."), "reconnect": auth}
+
+
 def href(request: Request, **params) -> str:
     """This page's path with some query parameters set; None removes one."""
     query = {k: v for k, v in request.query_params.items() if k not in params}
@@ -87,6 +100,7 @@ def index(
         request,
         "index.html",
         "saved",
+        last_failure=last_failure(),
         categories=store.category_counts(user.id, show),
         subreddits=store.subreddit_counts(user.id, show),
         pagination=pagination,

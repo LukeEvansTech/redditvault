@@ -4,6 +4,7 @@
 
 import datetime as dt
 import importlib
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -122,6 +123,50 @@ def test_failed_background_sync_is_a_failed_run(client, app, user):
     )
     assert runs.last_success(app.state.db) == 0
     assert store.get_user(user.id).sync_in_progress is False
+
+
+def test_home_shows_a_failed_sync_until_a_later_one_succeeds(client, app, user):
+    with patch(
+        "webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("Reddit said no")
+    ):
+        client.post("/sync")
+        wait_idle(app)
+    page = client.get("/").text
+    assert 'class="notice error"' in page and "Reddit said no" in page
+    assert "may need" not in page  # not an auth error: no pointer to reconnect
+    empty = {"data": {"children": [], "after": None}}
+    with patch(
+        "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
+    ):
+        client.post("/sync")
+        wait_idle(app)
+    assert "Reddit said no" not in client.get("/").text
+
+
+def test_failed_sync_with_a_token_error_points_to_reconnect(client, app, user):
+    with patch(
+        "webapp.sync.reddit.saved_pages",
+        side_effect=RedditAPIError("Token refresh failed"),
+    ):
+        client.post("/sync")
+        wait_idle(app)
+    page = client.get("/").text
+    assert "Token refresh failed" in page
+    assert "Reconnect Reddit" in page.split("Token refresh failed")[1].split("</p>")[0]
+
+
+def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
+    with held_sync() as (reading, release):
+        client.post("/sync")
+        assert reading.wait(5)
+        assert 'http-equiv="refresh"' in client.get("/").text
+        made = client.post("/settings/api-keys", data={"name": "k"})
+        assert made.status_code == 200
+        assert re.search(r"<code>[0-9a-f]{64}</code>", made.text)  # the key, shown once
+        assert 'http-equiv="refresh"' not in made.text
+        assert 'http-equiv="refresh"' not in client.get("/settings/api-keys").text
+        release.set()
+        wait_idle(app)
 
 
 def test_crashed_sync_is_a_failed_run_and_clears_the_flag(client, app, user):
