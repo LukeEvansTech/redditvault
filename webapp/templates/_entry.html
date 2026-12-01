@@ -1,8 +1,8 @@
-{% macro entry(item, here) -%}
+{% macro entry(item, here, show_archived=false) -%}
 <li class="entry{{ ' is-reviewed' if item.reviewed }}{{ ' is-archived' if item.archived }}">
   <div class="meta">
     <span class="badge">{{ item.item_type }}</span>
-    <a href="/search?q={{ item.subreddit | urlencode }}">r/{{ item.subreddit }}</a>
+    <a href="/?subreddit={{ item.subreddit | urlencode }}{{ '&archived=1' if show_archived }}">r/{{ item.subreddit }}</a>
     {% if item.category %}<a href="/category/{{ item.category | urlencode }}">{{ item.category }}</a>{% endif %}
     <span class="num">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
     <span class="num">{{ item.score }} pts</span>

@@ -28,7 +28,7 @@
 
 <p class="muted"><span class="num">{{ pagination.total }}</span> item{{ '' if pagination.total == 1 else 's' }}{{ ' including archived' if show_archived else '' }}</p>
 {% if pagination.items %}
-<ul class="entries">{% for item in pagination.items %}{{ entry(item, here) }}{% endfor %}</ul>
+<ul class="entries">{% for item in pagination.items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">Nothing saved here{{ '' if show_archived else ', or all of it is archived' }}. Use Sync now to fetch your saves.</p></div></div>
 {% endif %}

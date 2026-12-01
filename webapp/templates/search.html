@@ -13,7 +13,7 @@
 {% if query %}
 <p class="muted"><span class="num">{{ total }}</span> result{{ '' if total == 1 else 's' }} for “{{ query }}”{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
 {% if items %}
-<ul class="entries">{% for item in items %}{{ entry(item, here) }}{% endfor %}</ul>
+<ul class="entries">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">Nothing matches.</p></div></div>
 {% endif %}

@@ -75,13 +75,20 @@ def index(
     if user is None:
         return render(request, "connect.html", "saved")
     show = bool(archived)
+    pagination = store.items_page(user.id, subreddit, page, PER_PAGE, show)
+    if (
+        pagination.page > pagination.pages > 0
+    ):  # the last item of a page was just archived
+        pagination = store.items_page(
+            user.id, subreddit, pagination.pages, PER_PAGE, show
+        )
     return render(
         request,
         "index.html",
         "saved",
         categories=store.category_counts(user.id, show),
         subreddits=store.subreddit_counts(user.id, show),
-        pagination=store.items_page(user.id, subreddit, page, PER_PAGE, show),
+        pagination=pagination,
         current_subreddit=subreddit,
         show_archived=show,
     )

@@ -2,6 +2,8 @@
 
 # pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
 
+from datetime import datetime
+
 import pytest
 from webapp import store
 
@@ -148,8 +150,6 @@ def test_api_keys_page_and_create_and_revoke(client, user):
 
 
 def _fields(user, reddit_id, subreddit="homelab"):
-    from datetime import datetime  # pylint: disable=import-outside-toplevel
-
     return {
         "user_id": user.id,
         "reddit_id": reddit_id,
@@ -221,3 +221,32 @@ def test_the_cronjob_call_is_not_affected(client, api_key, user, reddit_server):
 def test_home_search_keeps_the_archived_toggle(client, user, saved_item):
     assert 'name="archived" value="1"' in client.get("/?archived=1").text
     assert 'name="archived"' not in client.get("/").text
+
+
+def test_subreddit_link_is_the_exact_filter(client, user):
+    store.insert_item(**_fields(user, "a", subreddit="python"))
+    store.insert_item(
+        **{**_fields(user, "b", subreddit="snakes"), "title": "My python"}
+    )
+    page = client.get("/").text
+    assert 'class="entry' in page
+    assert 'href="/?subreddit=python"' in page
+    assert 'href="/?subreddit=python&amp;archived=1"' in client.get("/?archived=1").text
+    only = client.get("/?subreddit=python").text
+    assert "Title a" in only
+    assert "My python" not in only
+
+
+def test_unsaving_the_only_item_on_the_last_page_lands_on_a_page_with_items(
+    client, user, reddit_server
+):
+    for i in range(21):
+        store.insert_item(
+            **{**_fields(user, f"p{i}"), "created_utc": datetime(2025, 1, 1 + i)}
+        )
+    oldest = "p0"  # newest first, so the one item on page 2
+    resp = client.post(f"/item/{oldest}/unsave", data={"next": "/?page=2"})
+    assert store.get_item(user.id, oldest).archived is True
+    landed = client.get(resp.headers["location"])
+    assert landed.text.count('class="entry') == 20
+    assert "Nothing saved here" not in landed.text
