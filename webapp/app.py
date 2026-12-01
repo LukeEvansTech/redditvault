@@ -5,18 +5,19 @@ import os
 
 from fieldkit import metrics, runs
 from flask import Flask, jsonify
+
+from .api import api_bp
+from .auth import auth_bp
 from .config import Config
 from .extensions import db, login_manager
-from .models import User
-from .auth import auth_bp
-from .views import views_bp
-from .api import api_bp
 from .ledger import open_ledger
-from .models import SavedItem
+from .models import SavedItem, User
+from .views import views_bp
 
 
 def create_app(config_class=Config):
     """Application factory."""
+    # pylint: disable=redefined-outer-name  # gunicorn's module-level app
     app = Flask(__name__)
     app.config.from_object(config_class)
 
@@ -51,7 +52,7 @@ def create_app(config_class=Config):
     with app.app_context():
         try:
             db.create_all()
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             app.logger.debug("Database tables may already exist: %s", e)
 
     return app
