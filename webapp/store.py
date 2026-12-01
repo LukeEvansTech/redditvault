@@ -110,11 +110,11 @@ _SEARCH = (
 )
 
 
-class Record(SimpleNamespace):
+class Record(SimpleNamespace):  # pylint: disable=too-few-public-methods
     """One row, read by attribute, with dates as datetimes and flags as bools."""
 
 
-class User:
+class User:  # pylint: disable=too-few-public-methods
     """A Reddit account."""
 
     id: int
@@ -141,6 +141,8 @@ class User:
 
 class Page:
     """One page of results, shaped like the pagination object the templates were written for."""
+
+    # pylint: disable=missing-function-docstring  # the properties are named for what they say
 
     def __init__(self, items: list[Record], page: int, per_page: int, total: int):
         self.items = items

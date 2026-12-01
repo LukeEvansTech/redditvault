@@ -18,6 +18,7 @@ def update_item_state(
         raise HTTPException(404)
 
     item = store.set_state(user.id, item_id, state)
+    assert item is not None  # checked above
 
     return {
         "success": True,

@@ -3,7 +3,7 @@
 import os
 
 
-class Config:
+class Config:  # pylint: disable=too-few-public-methods
     """Application configuration from environment variables."""
 
     # Signs the session cookie that carries the OAuth state

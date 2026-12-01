@@ -17,7 +17,9 @@ def test_index_lists_items_and_categories(client, saved_item):
     resp = client.get("/")
     assert resp.status_code == 200
     assert "Test Post Title" in resp.text
-    assert "Self-Hosting &amp; Homelab" in resp.text  # the home page lists the categories
+    assert (
+        "Self-Hosting &amp; Homelab" in resp.text
+    )  # the home page lists the categories
     assert 'href="/category/Self-Hosting%20%26%20Homelab"' in resp.text
 
 
@@ -51,16 +53,24 @@ def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
     store.set_state(user.id, saved_item.reddit_id, {"archived": True})
     assert "Test Post Title" not in client.get("/").text
     assert "Test Post Title" not in client.get("/search?q=Test").text
-    assert "Test Post Title" not in client.get("/category/Self-Hosting%20%26%20Homelab").text
+    assert (
+        "Test Post Title"
+        not in client.get("/category/Self-Hosting%20%26%20Homelab").text
+    )
     shown = client.get("/?archived=1").text
     assert "Test Post Title" in shown
     assert "archived" in shown
     assert "Test Post Title" in client.get("/search?q=Test&archived=1").text
-    assert "Test Post Title" in client.get("/category/Self-Hosting%20%26%20Homelab?archived=1").text
+    assert (
+        "Test Post Title"
+        in client.get("/category/Self-Hosting%20%26%20Homelab?archived=1").text
+    )
 
 
 def test_notes_are_shown(client, user, saved_item):
-    store.set_state(user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"})
+    store.set_state(
+        user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"}
+    )
     assert "[bucket] keep this - ACTION" in client.get("/").text
 
 
@@ -88,14 +98,18 @@ def test_search_with_query(client, saved_item):
 
 
 def test_review_toggle_flips_and_goes_back(client, user, saved_item):
-    resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1"})
+    resp = client.post(
+        f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1"}
+    )
     assert (resp.status_code, resp.headers["location"]) == (303, "/?page=1")
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
     client.post(f"/item/{saved_item.reddit_id}/review")
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
 
 
-@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example", "/\\evil"])
+@pytest.mark.parametrize(
+    "target", ["https://evil.example/", "//evil.example", "/\\evil"]
+)
 def test_forms_never_redirect_off_site(client, saved_item, target):
     resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": target})
     assert resp.headers["location"] == "/"

@@ -178,9 +178,7 @@ def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
     assert sync_user_items(token_user.id)["error"] == "Token expired"
     assert len(reddit_server.to(SAVED)) == 2  # one retry, not a loop
     assert len(reddit_server.to(ACCESS)) == 1
-    assert (
-        app.state.db.one("SELECT status FROM runs")["status"] == "failed"
-    )
+    assert app.state.db.one("SELECT status FROM runs")["status"] == "failed"
 
 
 def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
@@ -256,7 +254,9 @@ def test_unsave_user_item_archives_the_row(app, reddit_server, token_user, saved
     assert kept.archived is True
 
 
-def test_a_failed_unsave_leaves_the_row_alone(app, reddit_server, token_user, saved_item):
+def test_a_failed_unsave_leaves_the_row_alone(
+    app, reddit_server, token_user, saved_item
+):
     reddit_server.on("POST /api/unsave", (403, {}, {}))
     assert "error" in unsave_user_item(token_user.id, "abc123")
     assert store.get_item(token_user.id, "abc123").archived is False

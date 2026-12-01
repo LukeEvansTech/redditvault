@@ -40,7 +40,8 @@ class ApiError(Exception):
 
 def api_user(request: Request) -> store.User:
     """The user a request's API key belongs to: ``Authorization: Bearer`` or ``X-API-Key``.
-    The browser has no key; the cluster gateway signs it in and it uses the pages instead."""
+    The browser has no key; the cluster gateway signs it in and it uses the pages instead.
+    """
     api_key = None
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):

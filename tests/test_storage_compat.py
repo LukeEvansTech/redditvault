@@ -2,7 +2,7 @@
 opens what the old image wrote. The old code is tests/legacy_models.py (plain SQLAlchemy).
 """
 
-# pylint: disable=redefined-outer-name,protected-access  # pytest fixtures; the helper reads store's tables
+# pylint: disable=redefined-outer-name,protected-access,unused-argument,missing-function-docstring  # pytest fixtures; the helper reads store's tables
 
 import hashlib
 import sqlite3
@@ -14,9 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from tests import legacy_models as old
 from webapp import store
 from webapp.app import create_app
+
+from tests import legacy_models as old
 
 TABLES = ("users", "api_keys", "saved_items")
 HASH = hashlib.sha256(b"raw-key").hexdigest()
@@ -188,7 +189,7 @@ def test_item_rows_are_identical_to_the_old_code(tmp_path, monkeypatch, changes)
 
     monkeypatch.setattr(store, "datetime", _Clock)
     new_path = tmp_path / "new.db"
-    app = create_app(
+    create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
     store.upsert_user("u", "n", None, None, None)
@@ -222,7 +223,7 @@ def test_user_rows_are_identical_to_the_old_code(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "datetime", _Clock)
     _Clock.current = earlier
     new_path = tmp_path / "new.db"
-    app = create_app(
+    create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
     store.upsert_user("u", "n", "a", "r", expires)
@@ -251,7 +252,7 @@ def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(
 
     monkeypatch.setattr(store, "datetime", _Clock)
     new_path = tmp_path / "new.db"
-    app = create_app(
+    create_app(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
     store.upsert_user("u", "n", None, None, None)

@@ -225,9 +225,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool) -> dict:
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         # The stored text is written here: an exception's own text may hold anything.
-        log.error(
-            "Sync error for user %s: %s", user.id, type(e).__name__
-        )
+        log.error("Sync error for user %s: %s", user.id, type(e).__name__)
         return failed("Sync failed unexpectedly")
 
     finally:

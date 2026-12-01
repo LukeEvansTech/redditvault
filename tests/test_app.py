@@ -16,7 +16,9 @@ def test_create_app(config):
 def test_the_routes_the_cluster_and_reddit_depend_on_exist(client):
     """The CronJob posts /api/sync, Reddit redirects to /auth/callback, kubelet reads /health:
     each answers as its own route, not with a 404."""
-    assert client.post("/api/sync", json={}).status_code == 401  # there, and wants its key
+    assert (
+        client.post("/api/sync", json={}).status_code == 401
+    )  # there, and wants its key
     assert client.get("/auth/callback").status_code == 302
     assert client.get("/health").status_code == 200
 

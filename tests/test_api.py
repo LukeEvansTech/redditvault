@@ -34,12 +34,16 @@ def test_update_item_state(client, key, saved_item):
 
 
 def test_update_item_state_not_found(client, key):
-    resp = client.post("/api/item/nonexistent/state", json={"reviewed": True}, headers=key)
+    resp = client.post(
+        "/api/item/nonexistent/state", json={"reviewed": True}, headers=key
+    )
     assert resp.status_code == 404
 
 
 def test_state_needs_a_key(client, saved_item):
-    resp = client.post(f"/api/item/{saved_item.reddit_id}/state", json={"reviewed": True})
+    resp = client.post(
+        f"/api/item/{saved_item.reddit_id}/state", json={"reviewed": True}
+    )
     assert resp.status_code == 401
 
 
@@ -65,7 +69,9 @@ def test_sync_with_the_cronjobs_request(client, key, user, reddit_server):
     reddit_server.on(
         "GET /user/testuser/saved", (200, {}, {"data": {"children": [], "after": None}})
     )
-    resp = client.post("/api/sync", json={}, headers={**key, "Content-Type": "application/json"})
+    resp = client.post(
+        "/api/sync", json={}, headers={**key, "Content-Type": "application/json"}
+    )
     assert resp.status_code == 200
     assert resp.json()["status"] == "success"
 
@@ -75,7 +81,10 @@ def test_sync_refused_while_another_runs(client, key, user):
 
     with runs.only(store.get_db()):
         resp = client.post("/api/sync", json={}, headers=key)
-    assert (resp.status_code, resp.json()) == (409, {"error": "Sync already in progress"})
+    assert (resp.status_code, resp.json()) == (
+        409,
+        {"error": "Sync already in progress"},
+    )
 
 
 def test_sync_needs_a_key(client):

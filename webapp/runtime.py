@@ -11,4 +11,4 @@ from fieldkit.db import DB
 INSTANCE_PATH = Path(__file__).resolve().parent.parent / "instance"
 
 config: dict = {}
-db: DB | None = None
+db: DB | None = None  # pylint: disable=invalid-name  # reassigned by create_app

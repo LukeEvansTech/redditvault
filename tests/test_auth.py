@@ -16,7 +16,9 @@ def _state(client) -> str:
 def test_login_redirect(client):
     resp = client.get("/auth/login")
     assert resp.status_code == 302
-    assert resp.headers["location"].startswith("https://www.reddit.com/api/v1/authorize")
+    assert resp.headers["location"].startswith(
+        "https://www.reddit.com/api/v1/authorize"
+    )
 
 
 def test_callback_missing_state(client):

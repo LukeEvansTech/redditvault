@@ -20,7 +20,8 @@ from .store import item_counts, open_db
 
 class VaultApp(FastAPI):
     """The FastAPI app, plus the Flask habits the scripts outside the web app still have:
-    ``app.config`` and ``with create_app().app_context():`` around a call into ``webapp.sync``."""
+    ``app.config`` and ``with create_app().app_context():`` around a call into ``webapp.sync``.
+    """
 
     config: dict
 
@@ -42,7 +43,9 @@ def create_app(config_class=Config) -> VaultApp:
     # The session only carries the short OAuth state and queued notices.
     app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
     app.mount(
-        "/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static"
+        "/static",
+        StaticFiles(directory=Path(__file__).parent / "static"),
+        name="static",
     )
     design.mount(app)
 
@@ -64,7 +67,9 @@ def create_app(config_class=Config) -> VaultApp:
         body = metrics.render(
             "redditvault", runs.last_success(open_ledger()), item_counts()
         )
-        return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
+        return PlainTextResponse(
+            body, media_type="text/plain; version=0.0.4; charset=utf-8"
+        )
 
     return app
 

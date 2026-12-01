@@ -5,8 +5,8 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from webapp import store
 from fastapi.testclient import TestClient
+from webapp import store
 from webapp.api_auth import generate_api_key
 from webapp.app import create_app
 

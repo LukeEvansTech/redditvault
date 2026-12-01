@@ -56,7 +56,8 @@ def render(request: Request, template: str, nav: str, **ctx):
         "notices": notices,
         "version": os.environ.get("APP_VERSION", "dev"),
         "href": lambda **p: href(request, **p),
-        "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+        "here": request.url.path
+        + (f"?{request.url.query}" if request.url.query else ""),
     }
     return templates.TemplateResponse(request, template, context | ctx)
 
@@ -66,7 +67,9 @@ templates.env.filters["ago"] = ago
 
 
 @router.get("/", response_class=HTMLResponse)
-def index(request: Request, subreddit: str | None = None, page: int = 1, archived: int = 0):
+def index(
+    request: Request, subreddit: str | None = None, page: int = 1, archived: int = 0
+):
     """Home: the categories, and the saved items newest first."""
     user = store.find_user()
     if user is None:
@@ -85,7 +88,7 @@ def index(request: Request, subreddit: str | None = None, page: int = 1, archive
 
 
 @router.get("/category/{name}", response_class=HTMLResponse)
-def category(
+def category(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     request: Request,
     name: str,
     type: str = "all",  # pylint: disable=redefined-builtin  # the query parameter's name
@@ -123,7 +126,9 @@ def search(request: Request, q: str = "", archived: int = 0):
         return RedirectResponse("/", status_code=302)
     query = q.lower()
     total, items = (
-        store.search_items(user.id, query, archived=bool(archived)) if query else (0, [])
+        store.search_items(user.id, query, archived=bool(archived))
+        if query
+        else (0, [])
     )
     return render(
         request,
@@ -156,7 +161,9 @@ def review(item_id: str, next: str = Form("/")):  # pylint: disable=redefined-bu
 
 @router.post("/item/{item_id}/unsave")
 def unsave(
-    request: Request, item_id: str, next: str = Form("/")  # pylint: disable=redefined-builtin
+    request: Request,
+    item_id: str,
+    next: str = Form("/"),  # pylint: disable=redefined-builtin
 ):
     """Unsave on Reddit; the row stays here, archived."""
     result = unsave_user_item(_owner().id, item_id)
@@ -193,7 +200,11 @@ def api_keys_page(request: Request):
     if user is None:
         return RedirectResponse("/", status_code=302)
     return render(
-        request, "api_keys.html", "keys", keys=store.list_api_keys(user.id), new_key=None
+        request,
+        "api_keys.html",
+        "keys",
+        keys=store.list_api_keys(user.id),
+        new_key=None,
     )
 
 
@@ -222,4 +233,3 @@ def revoke_key(request: Request, key_id: int):
         raise HTTPException(404)
     flash(request, "Key revoked.", "ok")
     return RedirectResponse("/settings/api-keys", status_code=303)
-
