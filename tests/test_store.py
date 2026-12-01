@@ -1,5 +1,7 @@
 """Tests for storage: the behaviour the old SQLAlchemy models tests covered, on fieldkit.db."""
 
+# pylint: disable=unused-argument,missing-function-docstring  # fixtures are injected by name
+
 import sqlite3
 from datetime import datetime, timedelta
 

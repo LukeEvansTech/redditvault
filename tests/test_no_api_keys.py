@@ -1,7 +1,7 @@
 """The API keys are gone: no key header buys anything, no route or page names one, and a
 database file that still holds the old tables opens."""
 
-# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
+# pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring,too-many-arguments,too-many-positional-arguments  # fixtures are injected by name
 
 import secrets
 import sqlite3
