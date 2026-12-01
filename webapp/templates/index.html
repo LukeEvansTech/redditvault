@@ -5,6 +5,7 @@
 <form class="filters" method="get" action="/search">
   <label class="grow"><span>Search</span>
     <input class="input" type="search" name="q" placeholder="Title, text or subreddit"></label>
+  {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Search</button>
   {{ archive_toggle(show_archived, href) }}
 </form>

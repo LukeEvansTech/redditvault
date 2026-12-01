@@ -6,16 +6,16 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import store
-from .api_auth import generate_api_key
+from .api_auth import generate_api_key, same_origin
 from .auth import flash
 from .sync import sync_running, sync_user_items, unsave_user_item
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(same_origin)])
 PER_PAGE = 20
 
 

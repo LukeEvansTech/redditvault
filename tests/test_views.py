@@ -161,3 +161,63 @@ def _fields(user, reddit_id, subreddit="homelab"):
         "title": f"Title {reddit_id}",
         "category": "Tech",
     }
+
+
+EVIL = {"Origin": "https://evil.example"}
+
+
+def test_unsave_from_another_origin_is_refused(client, user, saved_item):
+    resp = client.post(f"/item/{saved_item.reddit_id}/unsave", headers=EVIL)
+    assert resp.status_code == 403
+    assert "Unsave failed" not in client.get("/").text  # it never even tried
+
+
+def test_revoke_from_another_origin_is_refused(client, user, api_key):
+    key_id = api_key[1].id
+    assert (
+        client.post(f"/settings/api-keys/{key_id}/revoke", headers=EVIL).status_code
+        == 403
+    )
+    assert store.list_api_keys(user.id)[0].is_active is True
+
+
+@pytest.mark.parametrize(
+    "path,method",
+    [
+        ("/sync", "post"),
+        ("/item/abc123/review", "post"),
+        ("/settings/api-keys", "post"),
+        ("/api/keys", "post"),
+        ("/api/keys/1", "delete"),
+    ],
+)
+def test_every_browser_mutation_checks_the_origin(
+    client, user, saved_item, path, method
+):
+    for headers in (EVIL, {"Sec-Fetch-Site": "cross-site"}):
+        assert getattr(client, method)(path, headers=headers).status_code == 403
+
+
+def test_review_from_the_same_origin_or_no_origin_works(client, user, saved_item):
+    same = client.post(
+        f"/item/{saved_item.reddit_id}/review", headers={"Origin": "http://testserver"}
+    )
+    assert same.status_code == 303
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
+    assert (
+        client.post(f"/item/{saved_item.reddit_id}/review").status_code == 303
+    )  # curl
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+
+
+def test_the_cronjob_call_is_not_affected(client, api_key, user, reddit_server):
+    reddit_server.on(
+        "GET /user/testuser/saved", (200, {}, {"data": {"children": [], "after": None}})
+    )
+    resp = client.post("/api/sync", json={}, headers={"X-API-Key": api_key[0]})
+    assert resp.status_code == 200
+
+
+def test_home_search_keeps_the_archived_toggle(client, user, saved_item):
+    assert 'name="archived" value="1"' in client.get("/?archived=1").text
+    assert 'name="archived"' not in client.get("/").text

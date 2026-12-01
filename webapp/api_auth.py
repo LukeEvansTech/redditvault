@@ -2,8 +2,9 @@
 
 import hashlib
 import secrets
+from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from . import store
 
@@ -54,3 +55,20 @@ def api_user(request: Request) -> store.User:
     if not user:
         raise ApiError(401, "Invalid API key")
     return user
+
+
+def same_origin(request: Request) -> None:
+    """Refuse a browser mutation that another site's page sent. The routes carry no session
+    or token (the gateway signs the person in), so the browser's own headers are the check.
+    A request with neither header (curl) passes. Host is taken as the request's, because the
+    app does not trust X-Forwarded-Host."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    site = request.headers.get("sec-fetch-site")
+    origin = request.headers.get("origin")
+    if site == "cross-site":
+        raise HTTPException(403, "Cross-site request refused")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(403, "Cross-origin request refused")
+    if site == "same-site" and origin is None:  # cannot tell which host sent it
+        raise HTTPException(403, "Cross-origin request refused")
