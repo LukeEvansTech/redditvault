@@ -24,7 +24,7 @@ The pages and the key routes also refuse any `Host` header that is not an
 allowed host, which stops a hostile name that resolves to your machine from
 reading the vault. By default the allowed hosts are `localhost`, `127.0.0.1`,
 `[::1]` and the host of `REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a
-comma-separated list of host names (no ports) to replace that list. `/health`,
+comma-separated list of hostnames (no ports) to replace that list. `/health`,
 `/metrics` and the API-key routes accept any host.
 
 ## Quick Start
