@@ -116,6 +116,17 @@ class Record(SimpleNamespace):
 class User(UserMixin):
     """A Reddit account, as Flask-Login wants it."""
 
+    id: int
+    reddit_id: str
+    username: str
+    access_token: str | None
+    refresh_token: str | None
+    token_expires_at: datetime | None
+    last_sync_at: datetime | None
+    sync_in_progress: bool | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
     def __init__(self, **columns: Any):
         self.__dict__.update(columns)
 
@@ -190,7 +201,9 @@ def db_path(uri: str, instance_path: str) -> Path:
     where Flask-SQLAlchemy put it."""
     prefix = "sqlite:///"
     if not uri.startswith(prefix) or uri == prefix + ":memory:":
-        raise ValueError("DATABASE_URL must name a SQLite file: sqlite:////data/reddit_saved.db")
+        raise ValueError(
+            "DATABASE_URL must name a SQLite file: sqlite:////data/reddit_saved.db"
+        )
     path = Path(uri[len(prefix) :])
     if not path.is_absolute():
         path = Path(instance_path) / path
@@ -277,7 +290,9 @@ def upsert_user(
             now,
             user_id,
         )
-    return get_user(user_id), existing is None
+    user = get_user(user_id)
+    assert user is not None  # the row was just written
+    return user, existing is None
 
 
 def update_user(user_id: int, **fields: Any) -> None:
@@ -317,7 +332,9 @@ def get_item(user_id: int, reddit_id: str) -> Record | None:
     """One saved item by its Reddit id, or None."""
     return _read(
         get_db().one(
-            "SELECT * FROM saved_items WHERE user_id = ? AND reddit_id = ?", user_id, reddit_id
+            "SELECT * FROM saved_items WHERE user_id = ? AND reddit_id = ?",
+            user_id,
+            reddit_id,
         )
     )
 
@@ -337,11 +354,17 @@ def insert_item(**fields: Any) -> None:
     }
     names = [n for n in _ITEM_FIELDS if n in row]
     values = [
-        _flag(row[n]) if n in _BOOLEANS else _stamp(row[n]) if n in _DATETIMES else row[n]
+        (
+            _flag(row[n])
+            if n in _BOOLEANS
+            else _stamp(row[n]) if n in _DATETIMES else row[n]
+        )
         for n in names
     ]
     marks = ", ".join("?" * len(names))
-    get_db().run(f"INSERT INTO saved_items ({', '.join(names)}) VALUES ({marks})", *values)
+    get_db().run(
+        f"INSERT INTO saved_items ({', '.join(names)}) VALUES ({marks})", *values
+    )
 
 
 def touch_item(item: Record, score: int, num_comments: int | None) -> None:
@@ -372,14 +395,17 @@ def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
             sets.append(f"{name} = ?")
             values.append(_flag(state[name]) if name in _BOOLEANS else state[name])
     if sets:
-        get_db().run(f"UPDATE saved_items SET {', '.join(sets)} WHERE id = ?", *values, item.id)
+        get_db().run(
+            f"UPDATE saved_items SET {', '.join(sets)} WHERE id = ?", *values, item.id
+        )
     return get_item(user_id, reddit_id)
 
 
 def items_page(user_id: int, subreddit: str | None, page: int, per_page: int) -> Page:
     """Newest first. A page below 1 is page 1, and one past the end is empty."""
     page = max(page, 1)
-    where, args = "user_id = ?", [user_id]
+    where = "user_id = ?"
+    args: list[Any] = [user_id]
     if subreddit:
         where += " AND subreddit = ?"
         args.append(subreddit)
@@ -422,7 +448,9 @@ def category_items(
         where += f" AND {_SEARCH}"
         found += [f"%{text}%"] * 4
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {base}", *args)["n"]
-    rows = db.all(f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC", *found)
+    rows = db.all(
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC", *found
+    )
     subs = db.all(f"SELECT DISTINCT subreddit FROM saved_items WHERE {base}", *args)
     return total, [_read(r) for r in rows], sorted(r["subreddit"] for r in subs)
 
@@ -502,11 +530,15 @@ def list_api_keys(user_id: int) -> list[Record]:
 def user_for_key(key_hash: str) -> User | None:
     """The owner of an active key, marking the key used; None for an unknown or revoked one."""
     db = get_db()
-    key = db.one("SELECT * FROM api_keys WHERE key_hash = ? AND is_active = 1", key_hash)
+    key = db.one(
+        "SELECT * FROM api_keys WHERE key_hash = ? AND is_active = 1", key_hash
+    )
     if key is None:
         return None
     db.run(
-        "UPDATE api_keys SET last_used_at = ? WHERE id = ?", _stamp(datetime.utcnow()), key["id"]
+        "UPDATE api_keys SET last_used_at = ? WHERE id = ?",
+        _stamp(datetime.utcnow()),
+        key["id"],
     )
     return get_user(key["user_id"])
 
@@ -514,7 +546,10 @@ def user_for_key(key_hash: str) -> User | None:
 def revoke_api_key(user_id: int, key_id: int) -> bool:
     """Deactivate a key; False when the user has no such key."""
     db = get_db()
-    if db.one("SELECT id FROM api_keys WHERE id = ? AND user_id = ?", key_id, user_id) is None:
+    if (
+        db.one("SELECT id FROM api_keys WHERE id = ? AND user_id = ?", key_id, user_id)
+        is None
+    ):
         return False
     db.run("UPDATE api_keys SET is_active = 0 WHERE id = ?", key_id)
     return True

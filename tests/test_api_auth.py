@@ -12,7 +12,7 @@ def test_generate_api_key():
 
 
 def test_verify_api_key_valid(app, api_key):
-    raw_key, key_obj = api_key
+    raw_key, _ = api_key
     user = verify_api_key(raw_key)
     assert user is not None
     assert user.username == "testuser"

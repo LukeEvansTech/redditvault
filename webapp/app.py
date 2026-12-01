@@ -41,7 +41,9 @@ def create_app(config_class=Config):
 
     @app.get("/metrics")
     def prometheus_metrics():
-        body = metrics.render("redditvault", runs.last_success(open_ledger()), item_counts())
+        body = metrics.render(
+            "redditvault", runs.last_success(open_ledger()), item_counts()
+        )
         return body, 200, {"Content-Type": "text/plain; version=0.0.4; charset=utf-8"}
 
     return app

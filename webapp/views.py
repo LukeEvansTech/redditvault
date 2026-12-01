@@ -1,7 +1,8 @@
 """Web view routes for browsing Reddit saved items."""
 
 from flask import Blueprint, render_template, request
-from flask_login import login_required, current_user
+from flask_login import current_user, login_required
+
 from . import store
 
 views_bp = Blueprint("views", __name__)
@@ -13,13 +14,13 @@ def index():
     if not current_user.is_authenticated:
         return render_template("login.html")
 
-    PER_PAGE = 20
+    per_page = 20
 
     page = request.args.get("page", 1, type=int)
     current_subreddit = request.args.get("subreddit", None)
 
     subreddits = store.subreddit_counts(current_user.id)
-    pagination = store.items_page(current_user.id, current_subreddit, page, PER_PAGE)
+    pagination = store.items_page(current_user.id, current_subreddit, page, per_page)
 
     return render_template(
         "index.html",
@@ -37,10 +38,10 @@ def category(name):
     """View items in a category."""
     filter_type = request.args.get("type", "all")
     filter_status = request.args.get("status", "all")
-    search = request.args.get("q", "").lower()
+    search_text = request.args.get("q", "").lower()
 
     total, items, subreddits = store.category_items(
-        current_user.id, name, filter_type, filter_status, search
+        current_user.id, name, filter_type, filter_status, search_text
     )
 
     return render_template(
@@ -51,7 +52,7 @@ def category(name):
         subreddits=subreddits,
         filter_type=filter_type,
         filter_status=filter_status,
-        search=search,
+        search=search_text,
     )
 
 

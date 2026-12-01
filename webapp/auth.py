@@ -1,11 +1,13 @@
 """Reddit OAuth2 authentication routes."""
 
 import secrets
-import requests
-from urllib.parse import urlencode
 from datetime import datetime, timedelta
-from flask import Blueprint, redirect, request, session, flash, current_app
-from flask_login import login_user, logout_user, login_required, current_user
+from urllib.parse import urlencode
+
+import requests
+from flask import Blueprint, current_app, flash, redirect, request, session
+from flask_login import current_user, login_required, login_user, logout_user
+
 from . import store
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -79,7 +81,10 @@ def callback():
     login_user(user, remember=True)
 
     if is_new_user:
-        flash(f"Welcome, u/{user.username}! Starting to sync your saved items...", "success")
+        flash(
+            f"Welcome, u/{user.username}! Starting to sync your saved items...",
+            "success",
+        )
     else:
         flash(f"Welcome back, u/{user.username}!", "success")
 
@@ -186,7 +191,10 @@ def refresh_access_token(user: store.User) -> bool:
         if response.status_code == 200:
             tokens = response.json()
             store.save_tokens(
-                user, tokens["access_token"], tokens["expires_in"], tokens.get("refresh_token")
+                user,
+                tokens["access_token"],
+                tokens["expires_in"],
+                tokens.get("refresh_token"),
             )
             return True
 

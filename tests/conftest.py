@@ -25,7 +25,9 @@ class TestConfig:
 @pytest.fixture
 def config(tmp_path):
     """TestConfig with its own database file: the storage is a real SQLite file."""
-    return type("Config", (TestConfig,), {"DATABASE_URI": f"sqlite:///{tmp_path}/vault.db"})
+    return type(
+        "Config", (TestConfig,), {"DATABASE_URI": f"sqlite:///{tmp_path}/vault.db"}
+    )
 
 
 @pytest.fixture

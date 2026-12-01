@@ -38,6 +38,7 @@ def api_auth_required(f):
     API key from Authorization header or X-API-Key header.
     Sets g.api_user to the authenticated user.
     """
+
     @wraps(f)
     def decorated(*args, **kwargs):
         # Try session auth first (browser)

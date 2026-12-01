@@ -20,7 +20,9 @@ def test_user_signs_in_again(app, user):
     assert is_new is False
     assert again.id == user.id
     assert again.access_token == "new-token"
-    assert again.refresh_token == "fake-refresh-token"  # Reddit sent none, so the old one stays
+    assert (
+        again.refresh_token == "fake-refresh-token"
+    )  # Reddit sent none, so the old one stays
     assert again.username == "testuser"
 
 

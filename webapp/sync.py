@@ -7,8 +7,8 @@ import requests
 from fieldkit import runs
 from flask import current_app
 
-from .categories import categorize_subreddit
 from . import store
+from .categories import categorize_subreddit
 from .ledger import open_ledger
 
 
@@ -127,7 +127,9 @@ class RedditSyncService:
 
             time.sleep(0.5)
 
-        store.update_user(self.user.id, last_sync_at=datetime.utcnow(), sync_in_progress=False)
+        store.update_user(
+            self.user.id, last_sync_at=datetime.utcnow(), sync_in_progress=False
+        )
 
         return new_count, updated_count
 

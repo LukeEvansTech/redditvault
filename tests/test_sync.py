@@ -49,7 +49,7 @@ def test_sync_user_items_stale_flag_does_not_block(app, user):
 
 
 def test_triage_scripts_call_shape(app, user):
-    """The triage scripts run ``create_app()`` then ``sync_user_items(1, False)`` by kubectl exec."""
+    """The triage scripts run create_app() then sync_user_items(1, False) by kubectl exec."""
     empty = {"data": {"children": [], "after": None}}
     with _fake_reddit(app, [empty]):
         assert sync_user_items(user.id, False)["status"] == "success"

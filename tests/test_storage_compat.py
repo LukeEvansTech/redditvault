@@ -1,11 +1,13 @@
 """The database file must not change: the old image opens what this one writes, and this one
-opens what the old image wrote. The old code is tests/legacy_models.py (plain SQLAlchemy)."""
+opens what the old image wrote. The old code is tests/legacy_models.py (plain SQLAlchemy).
+"""
 
 # pylint: disable=redefined-outer-name,protected-access  # pytest fixtures; the helper reads store's tables
 
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine
@@ -19,22 +21,31 @@ FIXED = datetime(2026, 3, 4, 5, 6, 7, 123456)
 
 
 class _Clock(datetime):
-    now = FIXED
+    current = FIXED
 
     @classmethod
     def utcnow(cls):
-        return cls.now
+        return cls.current
 
 
 def _shape(path: Path) -> dict:
     """Everything about the three tables that a reader of the file could tell apart."""
     c = sqlite3.connect(path)
-    shape = {}
+    shape: dict[str, Any] = {}
     for table in TABLES:
         indexes = {}
-        for _, name, unique, origin, partial in c.execute(f"PRAGMA index_list({table})"):
-            indexes[name] = (unique, origin, partial, c.execute(f"PRAGMA index_info({name})").fetchall())
-        sql = c.execute("SELECT sql FROM sqlite_master WHERE name = ?", (table,)).fetchone()[0]
+        for _, name, unique, origin, partial in c.execute(
+            f"PRAGMA index_list({table})"
+        ):
+            indexes[name] = (
+                unique,
+                origin,
+                partial,
+                c.execute(f"PRAGMA index_info({name})").fetchall(),
+            )
+        sql = c.execute(
+            "SELECT sql FROM sqlite_master WHERE name = ?", (table,)
+        ).fetchone()[0]
         shape[table] = {
             "columns": c.execute(f"PRAGMA table_info({table})").fetchall(),
             "foreign_keys": c.execute(f"PRAGMA foreign_key_list({table})").fetchall(),
@@ -45,7 +56,9 @@ def _shape(path: Path) -> dict:
         "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
         " AND tbl_name IN ('users', 'api_keys', 'saved_items')"
     ).fetchall()
-    shape["index_sql"] = sorted((n, " ".join(s.replace("IF NOT EXISTS ", "").split())) for n, s in named)
+    shape["index_sql"] = sorted(
+        (n, " ".join(s.replace("IF NOT EXISTS ", "").split())) for n, s in named
+    )
     c.close()
     return shape
 
@@ -63,7 +76,9 @@ def _new_file(path: Path) -> Path:
 
 
 def test_schema_text_is_what_sqlalchemy_creates(tmp_path):
-    assert _shape(_new_file(tmp_path / "new.db")) == _shape(_old_file(tmp_path / "old.db"))
+    assert _shape(_new_file(tmp_path / "new.db")) == _shape(
+        _old_file(tmp_path / "old.db")
+    )
 
 
 def test_schema_comparison_can_fail(tmp_path):
@@ -135,9 +150,17 @@ ITEM = {
     "changes",
     [
         {},
-        {"created_utc": datetime(2025, 5, 6, 7, 8, 9)},  # whole second: still six digits of fraction
+        {
+            "created_utc": datetime(2025, 5, 6, 7, 8, 9)
+        },  # whole second: still six digits of fraction
         {"is_self": False},
-        {"is_self": None, "author": None, "title": None, "url": None, "num_comments": None},
+        {
+            "is_self": None,
+            "author": None,
+            "title": None,
+            "url": None,
+            "num_comments": None,
+        },
         {"score": -3},
         {"selftext": "line one\nline two \U0001f600", "body": "x", "post_title": "y"},
     ],
@@ -146,14 +169,25 @@ def test_item_rows_are_identical_to_the_old_code(tmp_path, monkeypatch, changes)
     fields = {**ITEM, **changes}
     old_path = _old_file(tmp_path / "old.db")
     with Session(create_engine(f"sqlite:///{old_path}")) as s:
-        s.add(old.User(reddit_id="u", username="n", sync_in_progress=False,
-                       created_at=FIXED, updated_at=FIXED))
-        s.add(old.SavedItem(user_id=1, **fields))  # reviewed, archived: the old defaults
+        s.add(
+            old.User(
+                reddit_id="u",
+                username="n",
+                sync_in_progress=False,
+                created_at=FIXED,
+                updated_at=FIXED,
+            )
+        )
+        s.add(
+            old.SavedItem(user_id=1, **fields)
+        )  # reviewed, archived: the old defaults
         s.commit()
 
     monkeypatch.setattr(store, "datetime", _Clock)
     new_path = tmp_path / "new.db"
-    app = create_app(type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"}))
+    app = create_app(
+        type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
+    )
     with app.app_context():
         store.upsert_user("u", "n", None, None, None)
         store.insert_item(user_id=1, **fields)
@@ -165,8 +199,17 @@ def test_user_rows_are_identical_to_the_old_code(tmp_path, monkeypatch):
     earlier = FIXED - timedelta(hours=1)
     old_path = _old_file(tmp_path / "old.db")
     with Session(create_engine(f"sqlite:///{old_path}")) as s:
-        s.add(old.User(reddit_id="u", username="n", access_token="a", refresh_token="r",
-                       token_expires_at=expires, created_at=earlier, updated_at=earlier))
+        s.add(
+            old.User(
+                reddit_id="u",
+                username="n",
+                access_token="a",
+                refresh_token="r",
+                token_expires_at=expires,
+                created_at=earlier,
+                updated_at=earlier,
+            )
+        )
         s.commit()
         user = s.get(old.User, 1)
         user.last_sync_at = FIXED
@@ -175,17 +218,21 @@ def test_user_rows_are_identical_to_the_old_code(tmp_path, monkeypatch):
         s.commit()
 
     monkeypatch.setattr(store, "datetime", _Clock)
-    _Clock.now = earlier
+    _Clock.current = earlier
     new_path = tmp_path / "new.db"
-    app = create_app(type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"}))
+    app = create_app(
+        type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
+    )
     with app.app_context():
         store.upsert_user("u", "n", "a", "r", expires)
-        _Clock.now = FIXED
+        _Clock.current = FIXED
         store.update_user(1, last_sync_at=FIXED, sync_in_progress=True)
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
-def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(tmp_path, monkeypatch):
+def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(
+    tmp_path, monkeypatch
+):
     old_path = _old_file(tmp_path / "old.db")
     with Session(create_engine(f"sqlite:///{old_path}")) as s:
         s.add(old.User(reddit_id="u", username="n", created_at=FIXED, updated_at=FIXED))
@@ -203,15 +250,20 @@ def test_api_key_rows_and_state_updates_are_identical_to_the_old_code(tmp_path, 
 
     monkeypatch.setattr(store, "datetime", _Clock)
     new_path = tmp_path / "new.db"
-    app = create_app(type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"}))
+    app = create_app(
+        type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
+    )
     with app.app_context():
         store.upsert_user("u", "n", None, None, None)
         key = store.create_api_key(1, "h", "k")
         store.insert_item(user_id=1, **ITEM)
         assert store.user_for_key("h").id == 1
         assert store.revoke_api_key(1, key.id)
-        store.set_state(1, "abc123", {"reviewed": True, "notes": "[bucket] summary — ACTION",
-                                      "archived": False})
+        store.set_state(
+            1,
+            "abc123",
+            {"reviewed": True, "notes": "[bucket] summary — ACTION", "archived": False},
+        )
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
@@ -227,24 +279,53 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
     path = _old_file(tmp_path / "reddit_saved.db")
     engine = create_engine(f"sqlite:///{path}")
     with Session(engine) as s:
-        s.add(old.User(reddit_id="u1", username="luke", access_token="a", refresh_token="r",
-                       token_expires_at=datetime.utcnow() + timedelta(hours=1)))
+        s.add(
+            old.User(
+                reddit_id="u1",
+                username="luke",
+                access_token="a",
+                refresh_token="r",
+                token_expires_at=datetime.utcnow() + timedelta(hours=1),
+            )
+        )
         s.commit()
         for i, sub in enumerate(("homelab", "homelab", "python")):
-            s.add(old.SavedItem(user_id=1, reddit_id=f"i{i}", reddit_fullname=f"t3_i{i}",
-                                item_type="post", subreddit=sub, permalink="p",
-                                created_utc=datetime(2025, 1, 1 + i, 1, 2, 3, 4 + i),
-                                title=f"Post {i}", category="Tech"))
+            s.add(
+                old.SavedItem(
+                    user_id=1,
+                    reddit_id=f"i{i}",
+                    reddit_fullname=f"t3_i{i}",
+                    item_type="post",
+                    subreddit=sub,
+                    permalink="p",
+                    created_utc=datetime(2025, 1, 1 + i, 1, 2, 3, 4 + i),
+                    title=f"Post {i}",
+                    category="Tech",
+                )
+            )
         s.add(old.ApiKey(user_id=1, key_hash="hash", name="cron"))
         s.commit()
 
-    app = create_app(type("C", (), {"DATABASE_URI": f"sqlite:///{path}", "SECRET_KEY": "x",
-                                    "TESTING": True}))
+    app = create_app(
+        type(
+            "C",
+            (),
+            {"DATABASE_URI": f"sqlite:///{path}", "SECRET_KEY": "x", "TESTING": True},
+        )
+    )
     client = app.test_client()
     with app.app_context():
         user = store.get_user(1)
-        assert (user.username, user.sync_in_progress, user.is_token_expired()) == ("luke", False, False)
-        assert [i.reddit_id for i in store.items_page(1, None, 1, 20).items] == ["i2", "i1", "i0"]
+        assert (user.username, user.sync_in_progress, user.is_token_expired()) == (
+            "luke",
+            False,
+            False,
+        )
+        assert [i.reddit_id for i in store.items_page(1, None, 1, 20).items] == [
+            "i2",
+            "i1",
+            "i0",
+        ]
         assert store.subreddit_counts(1)[0] == {"name": "homelab", "count": 2}
         assert store.get_item(1, "i0").created_utc == datetime(2025, 1, 1, 1, 2, 3, 4)
         assert store.user_for_key("hash").id == 1
@@ -253,7 +334,11 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
     assert client.get("/").status_code == 200
     assert client.get("/api/stats").get_json()["total"] == 3
     resp = client.post("/api/item/i1/state", json={"reviewed": True, "notes": "n"})
-    assert resp.get_json()["state"] == {"reviewed": True, "archived": False, "notes": "n"}
+    assert resp.get_json()["state"] == {
+        "reviewed": True,
+        "archived": False,
+        "notes": "n",
+    }
     with app.app_context():
         store.update_user(1, last_sync_at=datetime(2026, 1, 1))
 
