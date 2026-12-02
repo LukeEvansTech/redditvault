@@ -76,11 +76,11 @@ def create_app(config_class=Config) -> VaultApp:
     app.state.db = runtime.db
     # Sign-in is the gateway's job: the app checks the Host. The redirect address's host is always
     # allowed, because Reddit sends the person back to it.
+    # With neither set the app still answers this machine's own names only, never any host.
     hosts = guard.allowed_hosts(
         settings.get("ALLOWED_HOSTS", ""), settings.get("REDDIT_REDIRECT_URI", "")
     )
-    guard.warn_if_open(hosts)
-    app.add_middleware(guard.HostGuard, hosts=hosts)
+    app.add_middleware(guard.HostGuard, hosts=hosts or frozenset())
     # The session only carries the short OAuth state and queued notices.
     app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
     app.mount(

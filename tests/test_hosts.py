@@ -70,3 +70,13 @@ def test_allowed_hosts_overrides_the_default(config, user):
     assert client.get("/", headers={"Host": "other.lan"}).status_code == 200
     assert client.get("/", headers={"Host": "vault.lan"}).status_code == 200
     assert client.get("/", headers={"Host": "elsewhere.lan"}).status_code == 400
+
+
+def test_with_no_host_configured_only_this_machine_is_answered(config, user):
+    """No allow-list and no redirect address must not mean any host."""
+    app = create_app(
+        type("C", (config,), {"ALLOWED_HOSTS": "", "REDDIT_REDIRECT_URI": ""})
+    )
+    client = TestClient(app, follow_redirects=False)
+    assert client.get("/", headers=EVIL).status_code == 400
+    assert client.get("/", headers={"Host": "localhost:8000"}).status_code == 200
