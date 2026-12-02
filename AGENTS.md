@@ -10,8 +10,8 @@ Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 
 ## Key files / entry points
 
-- `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages), `guard.py`
-  (host and same-origin check), `auth.py` (Reddit connect), `reddit.py` (the
+- `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages; the host and
+  same-origin checks come from `fieldkit.guard`), `auth.py` (Reddit connect), `reddit.py` (the
   Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items;
   `python -m webapp sync [--full]` runs one; the app also runs one daily and on
   Sync now, all behind the run lock), `store.py` (SQLite through fieldkit.db),
