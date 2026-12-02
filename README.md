@@ -21,11 +21,11 @@ gateway, or on localhost. The Docker examples below publish the port on
 127.0.0.1 only; do not change that to a public address, because anyone who can
 reach the port can read your saved items.
 
-The pages also refuse any `Host` header that is not an allowed host, which stops
-a hostile name that resolves to your machine from reading the vault. By default
-the allowed hosts are `localhost`, `127.0.0.1`, `[::1]` and the host of
-`REDDIT_REDIRECT_URI`. Set `ALLOWED_HOSTS` to a comma-separated list of
-hostnames (no ports) to replace that list. `/health` and `/metrics` accept any
+Every route refuses any `Host` header that is not an allowed host (`fieldkit.guard`), which
+stops a hostile name that resolves to your machine from reading the vault. The allowed hosts are
+`localhost`, `127.0.0.1`, `[::1]` and the host of `REDDIT_REDIRECT_URI`, plus any in
+`ALLOWED_HOSTS` (a comma-separated list of hostnames, no ports; write an international name in
+its `xn--` form). A write must come from the app's own pages. `/health` and `/metrics` accept any
 host.
 
 ## Quick Start

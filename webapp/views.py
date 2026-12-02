@@ -9,13 +9,13 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from fieldkit import guard
 
 from . import store
 from .auth import flash
-from .guard import browser_guard
 from .sync import start_sync, sync_running, unsave_user_item
 
-router = APIRouter(dependencies=[Depends(browser_guard)])
+router = APIRouter(dependencies=[Depends(guard.same_origin)])
 PER_PAGE = 20
 
 
