@@ -3,8 +3,8 @@
 {% block title %}Search{% endblock %}
 {% block main %}
 <p><a href="/">Back to saved</a></p>
-<form class="filters" method="get" action="/search">
-  <label class="grow"><span>Search</span>
+<form class="panel filters" method="get" action="/search">
+  <label class="field grow"><span>Search</span>
     <input class="input" type="search" name="q" value="{{ query }}" placeholder="Title, text or subreddit"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn primary" type="submit">Search</button>
@@ -13,7 +13,7 @@
 {% if query %}
 <p class="muted"><span class="num">{{ total }}</span> result{{ '' if total == 1 else 's' }} for “{{ query }}”{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
 {% if items %}
-<ul class="entries">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
+<section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">Nothing matches.</p></div></div>
 {% endif %}

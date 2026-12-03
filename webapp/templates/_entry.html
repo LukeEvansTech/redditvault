@@ -1,6 +1,6 @@
 {% macro entry(item, here, show_archived=false) -%}
-<li class="entry{{ ' is-reviewed' if item.reviewed }}{{ ' is-archived' if item.archived }}">
-  <div class="meta">
+<li>
+  <div class="tags small">
     <span class="badge">{{ item.item_type }}</span>
     <a href="/?subreddit={{ item.subreddit | urlencode }}{{ '&archived=1' if show_archived }}">r/{{ item.subreddit }}</a>
     {% if item.category %}<a href="/category/{{ item.category | urlencode }}{{ '?archived=1' if show_archived }}">{{ item.category }}</a>{% endif %}
@@ -13,24 +13,24 @@
   {% set text = item.selftext if item.item_type == 'post' else item.body %}
   {% if text %}<p class="muted">{{ text[:200] }}{% if text | length > 200 %}…{% endif %}</p>
   {% elif item.item_type == 'post' and not item.is_self and item.url %}<p class="muted">{{ item.url }}</p>{% endif %}
-  {% if item.notes %}<p class="notes">{{ item.notes }}</p>{% endif %}
-  <p class="muted">by u/{{ item.author or "[deleted]" }}</p>
-  <div class="row">
-    <form method="post" action="/item/{{ item.reddit_id }}/review">
+  {% if item.notes %}<p class="record">{{ item.notes }}</p>{% endif %}
+  <p class="small">by u/{{ item.author or "[deleted]" }}</p>
+  <div class="acts wrap">
+    <form class="inline" method="post" action="/item/{{ item.reddit_id }}/review">
       <input type="hidden" name="next" value="{{ here }}">
       <button class="btn" type="submit">{{ 'Mark unreviewed' if item.reviewed else 'Mark reviewed' }}</button>
     </form>
-    {% if not item.archived %}
-    <details class="confirm">
-      <summary class="btn danger">Unsave</summary>
-      <form method="post" action="/item/{{ item.reddit_id }}/unsave">
-        <input type="hidden" name="next" value="{{ here }}">
-        <p class="muted">Remove this from your saved list on Reddit? It stays here, archived.</p>
-        <button class="btn danger" type="submit">Unsave on Reddit</button>
-      </form>
-    </details>
-    {% endif %}
   </div>
+  {% if not item.archived %}
+  <details class="fold">
+    <summary>Unsave</summary>
+    <form class="body stack" method="post" action="/item/{{ item.reddit_id }}/unsave">
+      <input type="hidden" name="next" value="{{ here }}">
+      <p class="muted">Remove this from your saved list on Reddit? It stays here, archived.</p>
+      <div><button class="btn danger" type="submit">Unsave on Reddit</button></div>
+    </form>
+  </details>
+  {% endif %}
 </li>
 {%- endmacro %}
 

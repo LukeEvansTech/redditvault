@@ -6,8 +6,8 @@
 {% if last_failure %}
 <p class="notice error" role="alert">The last sync failed: {{ last_failure.error }}.{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
 {% endif %}
-<form class="filters" method="get" action="/search">
-  <label class="grow"><span>Search</span>
+<form class="panel filters" method="get" action="/search">
+  <label class="field grow"><span>Search</span>
     <input class="input" type="search" name="q" placeholder="Title, text or subreddit"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Search</button>
@@ -17,9 +17,9 @@
 <section class="panel" aria-labelledby="cats">
   <header><h2 id="cats">Categories</h2></header>
   {% if categories %}
-  <ul class="chips pad">
+  <div class="pad"><ul class="chips">
     {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ c.count }}</b></a></li>{% endfor %}
-  </ul>
+  </ul></div>
   {% else %}<div class="state"><p class="muted">No categories yet. Sync to fetch your saved items.</p></div>{% endif %}
 </section>
 
@@ -32,7 +32,7 @@
 
 <p class="muted"><span class="num">{{ pagination.total }}</span> item{{ '' if pagination.total == 1 else 's' }}{{ ' including archived' if show_archived else '' }}</p>
 {% if pagination.items %}
-<ul class="entries">{% for item in pagination.items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
+<section class="panel"><ul class="plain">{% for item in pagination.items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">Nothing saved here{{ '' if show_archived else ', or all of it is archived' }}. Use Sync now to fetch your saves.</p></div></div>
 {% endif %}
