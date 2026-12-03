@@ -31,7 +31,7 @@ def test_pages_use_the_shared_design(client, saved_item):
     assert 'href="/design/app.css' in html
     assert "cdn.tailwindcss.com" not in html
     assert client.get("/design/app.css").status_code == 200
-    assert client.get("/static/app.css").status_code == 200
+    assert "/static/" not in html
     assert "<title>Saved · Redditvault</title>" in html
 
 
@@ -46,9 +46,9 @@ def test_index_filters_by_subreddit_and_pages(client, user):
     store.insert_item(**_fields(user, "other", subreddit="python"))
     assert "r/python" in client.get("/?subreddit=python").text
     first = client.get("/?subreddit=homelab")
-    assert first.text.count('class="entry') == 20
+    assert first.text.count('class="title"') == 20
     assert 'class="pager"' in first.text
-    assert client.get("/?subreddit=homelab&page=2").text.count('class="entry') == 5
+    assert client.get("/?subreddit=homelab&page=2").text.count('class="title"') == 5
 
 
 def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
@@ -199,7 +199,7 @@ def test_subreddit_link_is_the_exact_filter(client, user):
         **{**_fields(user, "b", subreddit="snakes"), "title": "My python"}
     )
     page = client.get("/").text
-    assert 'class="entry' in page
+    assert 'class="title"' in page
     assert 'href="/?subreddit=python"' in page
     assert 'href="/?subreddit=python&amp;archived=1"' in client.get("/?archived=1").text
     only = client.get("/?subreddit=python").text
@@ -218,7 +218,7 @@ def test_unsaving_the_only_item_on_the_last_page_lands_on_a_page_with_items(
     resp = client.post(f"/item/{oldest}/unsave", data={"next": "/?page=2"})
     assert store.get_item(user.id, oldest).archived is True
     landed = client.get(resp.headers["location"])
-    assert landed.text.count('class="entry') == 20
+    assert landed.text.count('class="title"') == 20
     assert "Nothing saved here" not in landed.text
 
 

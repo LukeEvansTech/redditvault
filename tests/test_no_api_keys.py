@@ -75,7 +75,6 @@ def test_the_post_routes_tested_are_all_the_post_routes():
 
 def test_no_page_or_static_file_names_a_removed_route(client, user, saved_item):
     pages = ["/", "/search?q=test", "/category/Self-Hosting%20%26%20Homelab"]
-    pages += ["/static/app.css"]
     for path in pages:
         resp = client.get(path)
         assert resp.status_code == 200, path

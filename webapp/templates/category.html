@@ -6,20 +6,20 @@
 <h1>{{ name }}</h1>
 <p class="muted"><span class="num">{{ items | length }}</span> of <span class="num">{{ total }}</span> items shown</p>
 
-<form class="filters" method="get">
-  <label><span>Type</span>
+<form class="panel filters" method="get">
+  <label class="field"><span>Type</span>
     <select class="input" name="type">
       <option value="all" {{ 'selected' if filter_type == 'all' }}>All</option>
       <option value="post" {{ 'selected' if filter_type == 'post' }}>Posts</option>
       <option value="comment" {{ 'selected' if filter_type == 'comment' }}>Comments</option>
     </select></label>
-  <label><span>Status</span>
+  <label class="field"><span>Status</span>
     <select class="input" name="status">
       <option value="all" {{ 'selected' if filter_status == 'all' }}>All</option>
       <option value="unreviewed" {{ 'selected' if filter_status == 'unreviewed' }}>Unreviewed</option>
       <option value="reviewed" {{ 'selected' if filter_status == 'reviewed' }}>Reviewed</option>
     </select></label>
-  <label class="grow"><span>Search in category</span>
+  <label class="field grow"><span>Search in category</span>
     <input class="input" type="search" name="q" value="{{ search }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Filter</button>
@@ -29,7 +29,7 @@
 {% if subreddits %}<ul class="chips">{% for sub in subreddits %}<li><span class="chip">r/{{ sub }}</span></li>{% endfor %}</ul>{% endif %}
 
 {% if items %}
-<ul class="entries">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul>
+<section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">No items match these filters.</p></div></div>
 {% endif %}

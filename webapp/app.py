@@ -5,11 +5,9 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager, contextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 from fieldkit import design, guard, metrics, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -83,11 +81,6 @@ def create_app(config_class=Config) -> VaultApp:
     app.add_middleware(guard.HostGuard, hosts=hosts or frozenset())
     # The session only carries the short OAuth state and queued notices.
     app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
-    app.mount(
-        "/static",
-        StaticFiles(directory=Path(__file__).parent / "static"),
-        name="static",
-    )
     design.mount(app)
 
     app.include_router(auth.router)
