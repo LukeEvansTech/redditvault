@@ -140,10 +140,14 @@ def test_review_unknown_item(client, user):
     assert client.post("/item/nope/review", data={"seen": "0"}).status_code == 404
 
 
-def test_unsave_failure_keeps_the_row_unarchived(client, user, saved_item):
-    # No Reddit to reach: the unsave fails and the row must be left as it was.
+def test_unsave_failure_keeps_the_row_unarchived(
+    client, user, saved_item, reddit_server
+):
+    # Reddit refuses the unsave (a stand-in, never the real one): the row is left as it was.
+    reddit_server.on("POST /api/unsave", (500, {}, {"message": "Server error"}))
     resp = client.post(f"/item/{saved_item.reddit_id}/unsave", data={"next": "/"})
     assert resp.status_code == 303
+    assert len(reddit_server.to("POST /api/unsave")) == 1
     assert store.get_item(user.id, saved_item.reddit_id).archived is False
     assert "Unsave failed" in client.get("/").text
 
