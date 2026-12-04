@@ -123,7 +123,9 @@ def test_review_from_a_stale_page_changes_nothing(client, user, saved_item):
     for _ in range(2):
         client.post(f"/item/{saved_item.reddit_id}/review", data={"seen": "0"})
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
-    assert "This item changed since the page was loaded" in client.get("/").text
+    page = client.get("/").text
+    assert "This item changed since the page was loaded" in page
+    assert '<p class="notice bad" role="alert">' in page  # a queued "error" is bad
 
 
 @pytest.mark.parametrize(

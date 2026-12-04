@@ -1,34 +1,11 @@
-<!doctype html>
-<html lang="en" data-app="redditvault">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  {% block head %}{% endblock %}
-  <title>{% block title %}Saved{% endblock %} · Redditvault</title>
-  <link rel="icon" href="/design/icons/redditvault-favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/design/app.css?v={{ version }}">
-</head>
-<body>
-  <header class="top">
-    <a class="mark" href="/" aria-label="Home"><img class="icon" src="/design/icons/redditvault.svg" alt="" width="28" height="28">Redditvault</a>
-    <nav class="tabs" aria-label="Pages">
-      <a href="/" {% if nav == 'saved' %}aria-current="page"{% endif %}>Saved</a>
-    </nav>
-  </header>
-  <main class="container">
-    {% for kind, message in notices %}
-    <p class="notice {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ message }}</p>
-    {% endfor %}
-    {% if user %}
-    <div class="status">
-      <span><i class="dot {{ words.sync_tone(user.last_sync_at) }}"></i>u/{{ user.username }} · {{ words.LAST_SYNC }} {{ user.last_sync_at | ago }}</span>
-      {% if syncing %}<span role="status"><i class="dot warn"></i>{{ words.SYNCING }}</span>
-      {% else %}<form method="post" action="/sync"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>{% endif %}
-      <a class="btn" href="/auth/login">Reconnect Reddit</a>
-    </div>
-    {% endif %}
-    {% block main %}{% endblock %}
-  </main>
-  <p class="foot">Redditvault <span class="num">{{ version }}</span></p>
-</body>
-</html>
+{% extends "fieldkit_base.html" %}{% import "fieldkit_page.html" as fkp %}
+{% block status %}
+{% if user %}
+<div class="status">
+  <span><i class="dot {{ words.sync_tone(user.last_sync_at) }}"></i>u/{{ user.username }} · {{ words.LAST_SYNC }} {{ user.last_sync_at | ago }}</span>
+  {% if syncing %}<span role="status"><i class="dot warn"></i>{{ words.SYNCING }}</span>
+  {% else %}<form method="post" action="/sync"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>{% endif %}
+  <a class="btn" href="/auth/login">Reconnect Reddit</a>
+</div>
+{% endif %}
+{% endblock %}

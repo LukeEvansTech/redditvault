@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_entry.html" import entry, archive_toggle %}
+{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
 <p><a href="/">Back to saved</a></p>
@@ -7,19 +8,12 @@
 <p class="muted">{{ words.category_text(items | length, total) }}</p>
 
 <form class="panel filters" method="get">
-  <label class="field"><span>{{ words.FILTER_LABELS.type }}</span>
-    <select class="input" name="type">
-      {% for value, label in words.KINDS.items() %}<option value="{{ value }}" {{ 'selected' if filter_type == value }}>{{ label }}</option>{% endfor %}
-    </select></label>
-  <label class="field"><span>{{ words.FILTER_LABELS.status }}</span>
-    <select class="input" name="status">
-      {% for value, label in words.STATUSES.items() %}<option value="{{ value }}" {{ 'selected' if filter_status == value }}>{{ label }}</option>{% endfor %}
-    </select></label>
-  <label class="field grow"><span>{{ words.FILTER_LABELS.category_search }}</span>
-    <input class="input" type="search" name="q" value="{{ search }}"></label>
+  {{ fkp.select("type", words.FILTER_LABELS.type, words.KINDS.items(), filter_type) }}
+  {{ fkp.select("status", words.FILTER_LABELS.status, words.STATUSES.items(), filter_status) }}
+  {{ fkp.text("q", words.FILTER_LABELS.category_search, search, "search", true) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
-  <button class="btn" type="submit">Filter</button>
-  {{ archive_toggle(show_archived, href) }}
+  {{ fkp.buttons(path if (filter_type, filter_status, search) != ("all", "all", "") else "") }}
+  {{ archive_toggle(show_archived, path, request.query_params) }}
 </form>
 
 {% if subreddits %}<ul class="chips">{% for sub in subreddits %}<li><span class="chip">r/{{ sub }}</span></li>{% endfor %}</ul>{% endif %}

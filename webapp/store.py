@@ -7,11 +7,10 @@ Values keep SQLAlchemy's on-disk forms: a DateTime is naive UTC text with micros
 because the old schema had none in the file.
 """
 
-import math
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Iterator
+from typing import Any
 from urllib.parse import parse_qs
 
 from fieldkit import runs
@@ -140,63 +139,13 @@ class User:  # pylint: disable=too-few-public-methods
 
 
 class Page:
-    """One page of results, shaped like the pagination object the templates were written for."""
-
-    # pylint: disable=missing-function-docstring  # the properties are named for what they say
+    """One page of results: its items and the count of all of them."""
 
     def __init__(self, items: list[Record], page: int, per_page: int, total: int):
         self.items = items
         self.page = page
         self.per_page = per_page
         self.total = total
-
-    @property
-    def pages(self) -> int:
-        return math.ceil(self.total / self.per_page) if self.per_page else 0
-
-    @property
-    def has_prev(self) -> bool:
-        return self.page > 1
-
-    @property
-    def prev_num(self) -> int | None:
-        return self.page - 1 if self.has_prev else None
-
-    @property
-    def has_next(self) -> bool:
-        return self.page < self.pages
-
-    @property
-    def next_num(self) -> int | None:
-        return self.page + 1 if self.has_next else None
-
-    def iter_pages(
-        self,
-        *,
-        left_edge: int = 2,
-        left_current: int = 2,
-        right_current: int = 4,
-        right_edge: int = 2,
-    ) -> Iterator[int | None]:
-        """Page numbers for a pager, with None for each gap."""
-        pages_end = self.pages + 1
-        if pages_end == 1:
-            return
-        left_end = min(1 + left_edge, pages_end)
-        yield from range(1, left_end)
-        if left_end == pages_end:
-            return
-        mid_start = max(left_end, self.page - left_current)
-        mid_end = min(self.page + right_current + 1, pages_end)
-        if mid_start - left_end > 0:
-            yield None
-        yield from range(mid_start, mid_end)
-        if mid_end == pages_end:
-            return
-        right_start = max(mid_end, pages_end - right_edge)
-        if right_start - mid_end > 0:
-            yield None
-        yield from range(right_start, pages_end)
 
 
 def db_path(uri: str, instance_path: str) -> Path:

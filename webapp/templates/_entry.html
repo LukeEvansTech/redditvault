@@ -1,13 +1,14 @@
+{% import "fieldkit_page.html" as fkp %}
 {% macro entry(item, here, show_archived=false) -%}
 <li>
   <div class="tags small">
-    <span class="badge">{{ words.kind(item) }}</span>
+    {{ fkp.badge(words.kind(item), words.KIND_TONE) }}
     <a href="/?subreddit={{ item.subreddit | urlencode }}{{ '&archived=1' if show_archived }}">r/{{ item.subreddit }}</a>
     {% if item.category %}<a href="/category/{{ item.category | urlencode }}{{ '?archived=1' if show_archived }}">{{ item.category }}</a>{% endif %}
     <span class="num">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
     <span class="num">{{ words.points(item) }}</span>
-    {% if item.reviewed %}<span class="badge {{ words.REVIEWED_TONE }}">{{ words.REVIEWED_BADGE }}</span>{% endif %}
-    {% if item.archived %}<span class="badge {{ words.ARCHIVED_TONE }}">{{ words.ARCHIVED_BADGE }}</span>{% endif %}
+    {% if item.reviewed %}{{ fkp.badge(words.REVIEWED_BADGE, words.REVIEWED_TONE) }}{% endif %}
+    {% if item.archived %}{{ fkp.badge(words.ARCHIVED_BADGE, words.ARCHIVED_TONE) }}{% endif %}
   </div>
   <a class="title" href="{{ item.permalink }}" target="_blank" rel="noopener noreferrer">{{ words.title(item) }}</a>
   {% set text = words.excerpt(item) %}
@@ -34,7 +35,7 @@
 </li>
 {%- endmacro %}
 
-{% macro archive_toggle(show, href) -%}
-{% if show %}<a class="btn" href="{{ href(archived=None, page=None) }}">{{ words.ARCHIVED['0'] }}</a>
-{% else %}<a class="btn" href="{{ href(archived=1, page=None) }}">{{ words.ARCHIVED['1'] }}</a>{% endif %}
+{% macro archive_toggle(show, path, query) -%}
+{% if show %}<a class="btn" href="{{ fk.href(path, query, archived=None, page=None) }}">{{ words.ARCHIVED['0'] }}</a>
+{% else %}<a class="btn" href="{{ fk.href(path, query, archived=1, page=None) }}">{{ words.ARCHIVED['1'] }}</a>{% endif %}
 {%- endmacro %}

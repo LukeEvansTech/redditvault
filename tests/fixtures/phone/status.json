@@ -20,8 +20,34 @@
         "seconds": 0.2,
         "partial": false
       }
-    ]
+    ],
+    "state_label": "Failed",
+    "tone": "bad",
+    "summary": "0 listings read, 1 of 1 source failed."
   },
   "last_success_at": "2026-01-04T05:31:00Z",
-  "next_run_at": null
+  "next_run_at": null,
+  "title": "Last run failed",
+  "tone": "bad",
+  "note": null,
+  "lines": [
+    {
+      "label": "Last run",
+      "value": "Failed",
+      "at": "2026-01-05T05:30:05Z",
+      "tone": "bad"
+    },
+    {
+      "label": "Last success",
+      "value": null,
+      "at": "2026-01-04T05:31:00Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Version",
+      "value": "dev",
+      "at": null,
+      "tone": "plain"
+    }
+  ]
 }

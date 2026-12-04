@@ -2,14 +2,13 @@
 Reddit is connected through ``/auth/login`` for tokens."""
 
 import os
-from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import guard
+from fieldkit import guard, pages
 
 from . import store, words
 from .auth import flash
@@ -17,20 +16,6 @@ from .sync import start_sync, sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(guard.same_origin)])
 PER_PAGE = 20
-
-
-def ago(stamp: datetime | None) -> str:
-    """A UTC time as 'just now', '5 min ago', '3 h ago' or '4 days ago'."""
-    if not stamp:
-        return words.NEVER
-    mins = int((datetime.utcnow() - stamp).total_seconds() // 60)
-    if mins < 1:
-        return "just now"
-    if mins < 60:
-        return f"{mins} min ago"
-    if mins < 60 * 36:
-        return f"{mins // 60} h ago"
-    return f"{mins // 1440} days ago"
 
 
 def last_failure() -> dict | None:
@@ -47,13 +32,6 @@ def last_failure() -> dict | None:
     return {"error": error.rstrip("."), "reconnect": auth}
 
 
-def href(request: Request, **params) -> str:
-    """This page's path with some query parameters set; None removes one."""
-    query = {k: v for k, v in request.query_params.items() if k not in params}
-    query.update({k: v for k, v in params.items() if v is not None})
-    return request.url.path + ("?" + urlencode(query) if query else "")
-
-
 def back(target: str) -> str:
     """Where a form sends the browser afterwards: a path on this site, never another host."""
     ok = target.startswith("/") and not target.startswith(("//", "/\\"))
@@ -62,7 +40,11 @@ def back(target: str) -> str:
 
 def render(request: Request, template: str, nav: str, **ctx):
     """One page on the shared base; queued notices show once."""
-    notices = request.session.pop("flash", [])
+    # The shared notices colour ok, warn and bad; a queued "error" is bad.
+    notices = [
+        ("bad" if kind == "error" else kind, text)
+        for kind, text in request.session.pop("flash", [])
+    ]
     user = store.find_user()
     context = {
         "nav": nav,
@@ -70,7 +52,8 @@ def render(request: Request, template: str, nav: str, **ctx):
         "syncing": sync_running(),
         "notices": notices,
         "version": os.environ.get("APP_VERSION", "dev"),
-        "href": lambda **p: href(request, **p),
+        # The shared links refuse a path with spaces, which a category name can have.
+        "path": quote(request.url.path),
         "here": request.url.path
         + (f"?{request.url.query}" if request.url.query else ""),
     }
@@ -78,7 +61,7 @@ def render(request: Request, template: str, nav: str, **ctx):
 
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-templates.env.filters["ago"] = ago
+pages.register(templates.env, "redditvault", [("saved", "Saved", "/")])
 templates.env.globals["words"] = words
 
 
@@ -91,21 +74,22 @@ def index(
     if user is None:
         return render(request, "connect.html", "saved")
     show = bool(archived)
-    pagination = store.items_page(user.id, subreddit, page, PER_PAGE, show)
-    if (
-        pagination.page > pagination.pages > 0
-    ):  # the last item of a page was just archived
-        pagination = store.items_page(
-            user.id, subreddit, pagination.pages, PER_PAGE, show
-        )
+    found = store.items_page(user.id, subreddit, page, PER_PAGE, show)
+    pg = pages.pager(page, PER_PAGE, found.total)
+    if pg.page != found.page:  # the last item of a page was just archived
+        found = store.items_page(user.id, subreddit, pg.page, PER_PAGE, show)
     return render(
         request,
         "index.html",
         "saved",
         last_failure=last_failure(),
         categories=store.category_counts(user.id, show),
-        subreddits=store.subreddit_counts(user.id, show),
-        pagination=pagination,
+        subreddits=[  # (value, label) for the shared filter links: the 30 biggest
+            (s["name"], f"r/{s['name']} {s['count']}")
+            for s in store.subreddit_counts(user.id, show)[:30]
+        ],
+        items=found.items,
+        pg=pg,
         current_subreddit=subreddit,
         show_archived=show,
     )
