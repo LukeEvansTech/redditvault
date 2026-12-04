@@ -304,8 +304,9 @@ def test_pages_use_the_same_words(client, vault):
     assert '<span class="badge">post</span>' in home  # kind_label, kind_tone "plain"
     assert '<span class="badge ok">reviewed</span>' in home  # reviewed_tone
     assert '<i class="dot ok"></i>u/testuser · synced' in home  # last_sync_tone, labels
+    assert '<time class="when"' in home and '<a href="/auth/login">Reconnect Reddit</a>' in home
     assert (
-        "<span>Search</span>" in home
+        '<label class="field grow">Search' in home
         and 'placeholder="Title, text or subreddit"' in home
     )
     assert '<label class="field">Type' in cat and '<label class="field">Status' in cat

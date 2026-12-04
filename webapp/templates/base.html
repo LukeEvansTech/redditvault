@@ -1,11 +1,15 @@
 {% extends "fieldkit_base.html" %}{% import "fieldkit_page.html" as fkp %}
+{% block action %}
+{% if user and not syncing %}
+<form method="post" action="/sync"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>
+{% endif %}
+{% endblock %}
 {% block status %}
 {% if user %}
-<div class="status">
-  <span><i class="dot {{ words.sync_tone(user.last_sync_at) }}"></i>u/{{ user.username }} · {{ words.LAST_SYNC }} {{ user.last_sync_at | ago }}</span>
-  {% if syncing %}<span role="status"><i class="dot warn"></i>{{ words.SYNCING }}</span>
-  {% else %}<form method="post" action="/sync"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>{% endif %}
-  <a class="btn" href="/auth/login">Reconnect Reddit</a>
-</div>
+{% set synced %}u/{{ user.username }} · {{ words.LAST_SYNC }}
+{{ fkp.when(user.last_sync_at, relative=true) if user.last_sync_at else words.NEVER }}
+· <a href="/auth/login">{{ words.RECONNECT_LINK }}</a>{% endset %}
+{{ fkp.status_line([(words.sync_tone(user.last_sync_at), synced)]
+  + ([("warn", words.SYNCING)] if syncing else [])) }}
 {% endif %}
 {% endblock %}

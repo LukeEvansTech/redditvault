@@ -23,7 +23,7 @@
     ],
     "state_label": "Failed",
     "tone": "bad",
-    "summary": "0 listings read, 1 of 1 source failed."
+    "summary": "0 items read, 1 of 1 source failed."
   },
   "last_success_at": "2026-01-04T05:31:00Z",
   "next_run_at": null,

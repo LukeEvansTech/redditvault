@@ -1,19 +1,20 @@
 {% extends "base.html" %}
-{% from "_entry.html" import entry, archive_toggle %}
+{% from "_entry.html" import entry %}
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ 'r/' ~ current_subreddit if current_subreddit else 'Saved' }}{% endblock %}
 {% block head %}{% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
 {% if last_failure %}
-<p class="notice error" role="alert">{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
+{% set said %}{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">{{ words.RECONNECT_LINK }}</a>.{% endif %}{% endset %}
+{{ fkp.notices([("bad", said)]) }}
 {% endif %}
 <form class="panel filters" method="get" action="/search">
-  <label class="field grow"><span>{{ words.FILTER_LABELS.search }}</span>
-    <input class="input" type="search" name="q" placeholder="{{ words.FILTER_LABELS.search_hint }}"></label>
+  {{ fkp.text("q", words.FILTER_LABELS.search, "", "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Search</button>
-  {{ archive_toggle(show_archived, path, request.query_params) }}
 </form>
+{{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
+  "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
 <section class="panel" aria-labelledby="cats">
   <header><h2 id="cats">Categories</h2></header>
@@ -21,18 +22,19 @@
   <div class="pad"><ul class="chips">
     {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ c.count }}</b></a></li>{% endfor %}
   </ul></div>
-  {% else %}<div class="state"><p class="muted">{{ words.NO_CATEGORIES }}</p></div>{% endif %}
+  {% else %}{{ fkp.empty(text=words.NO_CATEGORIES) }}{% endif %}
 </section>
 
 {% if subreddits %}
-{{ fkp.filter_links(path, request.query_params, "subreddit", subreddits, current_subreddit, words.ALL) }}
+{{ fkp.filter_links(path, request.query_params, "subreddit", subreddits, current_subreddit, words.ALL,
+  label=words.FILTER_LABELS.subreddit) }}
 {% endif %}
 
 <p class="muted">{{ words.items_text(pg.total, show_archived) }}</p>
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">{{ words.nothing_saved(show_archived) }}</p></div></div>
+<div class="panel">{{ fkp.empty(text=words.nothing_saved(show_archived)) }}</div>
 {% endif %}
 
 {{ fkp.pager(pg, path, request.query_params, "items") }}

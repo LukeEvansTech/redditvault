@@ -107,6 +107,7 @@ def create_app(config_class=Config) -> VaultApp:
         name="redditvault",
         version=os.environ.get("APP_VERSION", "dev"),
         db=runtime.db,
+        items=("item", "items"),
         next_run=(
             (
                 lambda: scheduler.next_time(
