@@ -5,7 +5,7 @@
     {{ fkp.badge(words.kind(item), words.KIND_TONE) }}
     <a href="/?subreddit={{ item.subreddit | urlencode }}{{ '&archived=1' if show_archived }}">r/{{ item.subreddit }}</a>
     {% if item.category %}<a href="/category/{{ item.category | urlencode }}{{ '?archived=1' if show_archived }}">{{ item.category }}</a>{% endif %}
-    <span class="num">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
+    {{ fkp.day(item.created_utc) }}
     <span class="num">{{ words.points(item) }}</span>
     {% if item.reviewed %}{{ fkp.badge(words.REVIEWED_BADGE, words.REVIEWED_TONE) }}{% endif %}
     {% if item.archived %}{{ fkp.badge(words.ARCHIVED_BADGE, words.ARCHIVED_TONE) }}{% endif %}
@@ -35,7 +35,3 @@
 </li>
 {%- endmacro %}
 
-{% macro archive_toggle(show, path, query) -%}
-{% if show %}<a class="btn" href="{{ fk.href(path, query, archived=None, page=None) }}">{{ words.ARCHIVED['0'] }}</a>
-{% else %}<a class="btn" href="{{ fk.href(path, query, archived=1, page=None) }}">{{ words.ARCHIVED['1'] }}</a>{% endif %}
-{%- endmacro %}

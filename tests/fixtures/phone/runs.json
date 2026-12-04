@@ -20,7 +20,7 @@
       ],
       "state_label": "Failed",
       "tone": "bad",
-      "summary": "0 listings read, 1 of 1 source failed."
+      "summary": "0 items read, 1 of 1 source failed."
     },
     {
       "id": 1,
@@ -42,7 +42,7 @@
       ],
       "state_label": "Succeeded",
       "tone": "ok",
-      "summary": "4 listings read."
+      "summary": "4 items read."
     }
   ],
   "page": 1,

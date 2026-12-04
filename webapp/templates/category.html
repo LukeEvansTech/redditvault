@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% from "_entry.html" import entry, archive_toggle %}
+{% from "_entry.html" import entry %}
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
 <p><a href="/">Back to saved</a></p>
-<h1>{{ name }}</h1>
-<p class="muted">{{ words.category_text(items | length, total) }}</p>
+{{ fkp.page_head(name, words.category_text(items | length, total)) }}
 
 <form class="panel filters" method="get">
   {{ fkp.select("type", words.FILTER_LABELS.type, words.KINDS.items(), filter_type) }}
@@ -13,14 +12,15 @@
   {{ fkp.text("q", words.FILTER_LABELS.category_search, search, "search", true) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   {{ fkp.buttons(path if (filter_type, filter_status, search) != ("all", "all", "") else "") }}
-  {{ archive_toggle(show_archived, path, request.query_params) }}
 </form>
+{{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
+  "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
 {% if subreddits %}<ul class="chips">{% for sub in subreddits %}<li><span class="chip">r/{{ sub }}</span></li>{% endfor %}</ul>{% endif %}
 
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">{{ words.NO_MATCH }}</p></div></div>
+<div class="panel">{{ fkp.empty(text=words.NO_MATCH) }}</div>
 {% endif %}
 {% endblock %}

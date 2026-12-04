@@ -1,5 +1,7 @@
 """Every word the pages and the phone show about an item, a filter or a sync, in one place."""
 
+from fieldkit.pages import count
+
 ALL = "All"
 KINDS = {"all": ALL, "post": "Posts", "comment": "Comments"}
 STATUSES = {"all": ALL, "unreviewed": "Unreviewed", "reviewed": "Reviewed"}
@@ -50,6 +52,7 @@ CONNECT_TITLE = "Connect Reddit"
 CONNECT_FIRST = "Connect Reddit on the website first."
 LAST_SYNC = "synced"
 RECONNECT = "Reddit may need reconnecting on the website."
+RECONNECT_LINK = "Reconnect Reddit"
 
 NO_ITEM = "No such item."
 NO_RESULTS = "Nothing matches."
@@ -58,14 +61,9 @@ NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
 EXCERPT = 200
 
 
-def plural(n: int, noun: str) -> str:
-    """'1 item', '3 items'."""
-    return f"{n} {noun}{'' if n == 1 else 's'}"
-
-
 def items_text(n: int, archived: bool) -> str:
     """The home list's count."""
-    return plural(n, "item") + (" including archived" if archived else "")
+    return count(n, "item") + (" including archived" if archived else "")
 
 
 def category_text(shown: int, total: int) -> str:
@@ -75,7 +73,7 @@ def category_text(shown: int, total: int) -> str:
 
 def search_text(n: int, query: str) -> str:
     """A search's count."""
-    return f"{plural(n, 'result')} for “{query}”"
+    return f"{count(n, 'result')} for “{query}”"
 
 
 def nothing_saved(archived: bool) -> str:

@@ -92,7 +92,7 @@ def test_home_shows_a_failed_sync_until_a_later_one_succeeds(client, app, user):
         client.post("/sync")
         wait_idle(app)
     page = client.get("/").text
-    assert 'class="notice error"' in page and "Reddit said no" in page
+    assert 'class="notice bad"' in page and "Reddit said no" in page
     assert "may need" not in page  # not an auth error: no pointer to reconnect
     empty = {"data": {"children": [], "after": None}}
     with patch(
@@ -113,6 +113,16 @@ def test_failed_sync_with_a_token_error_points_to_reconnect(client, app, user):
     page = client.get("/").text
     assert "Token refresh failed" in page
     assert "Reconnect Reddit" in page.split("Token refresh failed")[1].split("</p>")[0]
+
+
+def test_failed_sync_notice_escapes_the_error(client, app, user):
+    with patch(
+        "webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("<b>no</b>")
+    ):
+        client.post("/sync")
+        wait_idle(app)
+    page = client.get("/").text
+    assert "&lt;b&gt;no&lt;/b&gt;" in page and "<b>no</b>" not in page
 
 
 def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
