@@ -321,3 +321,11 @@ def test_connect_page_uses_the_same_words(client):
     home = client.get("/api/v1/home").json()
     assert home["connect_title"] == "Connect Reddit"
     assert home["connect_text"] in page
+
+
+def test_a_row_with_no_reviewed_value_counts_as_unreviewed(client, vault, app):
+    """NULL reads as not reviewed on the card, in the home count and in the filter alike."""
+    app.state.db.run("UPDATE saved_items SET reviewed = NULL WHERE reddit_id = 'ex1'")
+    unreviewed = client.get("/api/v1/items?status=unreviewed").json()
+    assert "ex1" in [i["id"] for i in unreviewed["items"]]
+    assert unreviewed["total"] == client.get("/api/v1/home").json()["unreviewed"]

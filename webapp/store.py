@@ -482,10 +482,11 @@ def _kind_status(item_type: str, status: str) -> tuple[str, list[Any]]:
     if item_type != "all":
         where += " AND item_type = ?"
         args.append(item_type)
+    # A row from before the column had a default holds NULL: it reads as not reviewed.
     if status == "reviewed":
-        where += " AND reviewed = 1"
+        where += " AND coalesce(reviewed, 0) = 1"
     elif status == "unreviewed":
-        where += " AND reviewed = 0"
+        where += " AND coalesce(reviewed, 0) = 0"
     return where, args
 
 
