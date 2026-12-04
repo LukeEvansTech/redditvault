@@ -9,6 +9,6 @@ python-multipart==0.0.34
 itsdangerous==2.2.0
 
 # Shared library: run ledger, database, design, metrics
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.15.0
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.15.1
 # Zoneinfo data for the sync schedule: the slim image may not carry it
 tzdata==2026.6
