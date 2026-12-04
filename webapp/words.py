@@ -59,11 +59,12 @@ NO_RESULTS = "Nothing matches."
 NO_MATCH = "No items match these filters."
 NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
 EXCERPT = 200
+INCLUDING_ARCHIVED = " including archived"
 
 
 def items_text(n: int, archived: bool) -> str:
     """The home list's count."""
-    return count(n, "item") + (" including archived" if archived else "")
+    return count(n, "item") + (INCLUDING_ARCHIVED if archived else "")
 
 
 def category_text(shown: int, total: int) -> str:

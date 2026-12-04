@@ -7,7 +7,7 @@
 <form class="panel filters" method="get" action="/search">
   {{ fkp.text("q", words.FILTER_LABELS.search, query, "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
-  <button class="btn primary" type="submit">Search</button>
+  {{ fkp.buttons(label=words.FILTER_LABELS.search) }}
 </form>
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}

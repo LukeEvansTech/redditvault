@@ -299,14 +299,14 @@ def test_pages_use_the_same_words(client, vault):
     assert "Comment on: Show me your sample rack" in home and "by u/[deleted]" in home
     assert LONG[:200] + "…" in home and "https://example.org/sample-page" in home
     cat = client.get("/category/Self-Hosting%20%26%20Homelab?type=post").text
-    assert "1 of 2 items shown" in cat and ">Comments</option>" in cat
+    assert "1 of 2 items</span>" in cat and ">Comments</option>" in cat
     assert "3 results for “sample”" in client.get("/search?q=sample").text
     assert '<span class="badge">post</span>' in home  # kind_label, kind_tone "plain"
     assert '<span class="badge ok">reviewed</span>' in home  # reviewed_tone
     assert '<i class="dot ok"></i>u/testuser · synced' in home  # last_sync_tone, labels
     assert (
         '<time class="when"' in home
-        and '<a href="/auth/login">Reconnect Reddit</a>' in home
+        and '<a class="btn" href="/auth/login">Reconnect Reddit</a>' in home
     )
     assert (
         '<label class="field grow">Search' in home

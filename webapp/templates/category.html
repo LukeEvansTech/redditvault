@@ -4,7 +4,7 @@
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
 <p><a href="/">Back to saved</a></p>
-{{ fkp.page_head(name, words.category_text(items | length, total)) }}
+{{ fkp.page_head(name, items | length, "item", total=total) }}
 
 <form class="panel filters" method="get">
   {{ fkp.select("type", words.FILTER_LABELS.type, words.KINDS.items(), filter_type) }}
