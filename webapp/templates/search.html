@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_entry.html" import entry, archive_toggle %}
+{% import "fieldkit_page.html" as fkp %}
 {% block title %}Search{% endblock %}
 {% block main %}
 <p><a href="/">Back to saved</a></p>
@@ -8,7 +9,7 @@
     <input class="input" type="search" name="q" value="{{ query }}" placeholder="{{ words.FILTER_LABELS.search_hint }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn primary" type="submit">Search</button>
-  {{ archive_toggle(show_archived, href) }}
+  {{ archive_toggle(show_archived, path, request.query_params) }}
 </form>
 {% if query %}
 <p class="muted">{{ words.search_text(total, query) }}{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_entry.html" import entry, archive_toggle %}
+{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ 'r/' ~ current_subreddit if current_subreddit else 'Saved' }}{% endblock %}
 {% block head %}{% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
@@ -11,7 +12,7 @@
     <input class="input" type="search" name="q" placeholder="{{ words.FILTER_LABELS.search_hint }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Search</button>
-  {{ archive_toggle(show_archived, href) }}
+  {{ archive_toggle(show_archived, path, request.query_params) }}
 </form>
 
 <section class="panel" aria-labelledby="cats">
@@ -24,27 +25,15 @@
 </section>
 
 {% if subreddits %}
-<ul class="chips">
-  <li><a class="chip" href="{{ href(subreddit=None, page=None) }}" {% if not current_subreddit %}aria-current="true"{% endif %}>{{ words.ALL }}</a></li>
-  {% for s in subreddits[:30] %}<li><a class="chip" href="{{ href(subreddit=s.name, page=None) }}" {% if current_subreddit == s.name %}aria-current="true"{% endif %}>r/{{ s.name }} <b class="num">{{ s.count }}</b></a></li>{% endfor %}
-</ul>
+{{ fkp.filter_links(path, request.query_params, "subreddit", subreddits, current_subreddit, words.ALL) }}
 {% endif %}
 
-<p class="muted">{{ words.items_text(pagination.total, show_archived) }}</p>
-{% if pagination.items %}
-<section class="panel"><ul class="plain">{% for item in pagination.items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
+<p class="muted">{{ words.items_text(pg.total, show_archived) }}</p>
+{% if items %}
+<section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">{{ words.nothing_saved(show_archived) }}</p></div></div>
 {% endif %}
 
-{% if pagination.pages > 1 %}
-<nav class="pager" aria-label="Pages">
-  {% if pagination.has_prev %}<a class="btn" href="{{ href(page=pagination.prev_num) }}">Previous</a>{% endif %}
-  {% for n in pagination.iter_pages() %}
-    {% if n is none %}<span class="gap">…</span>
-    {% else %}<a class="btn" href="{{ href(page=n) }}" {% if n == pagination.page %}aria-current="page"{% endif %}>{{ n }}</a>{% endif %}
-  {% endfor %}
-  {% if pagination.has_next %}<a class="btn" href="{{ href(page=pagination.next_num) }}">Next</a>{% endif %}
-</nav>
-{% endif %}
+{{ fkp.pager(pg, path, request.query_params, "items") }}
 {% endblock %}

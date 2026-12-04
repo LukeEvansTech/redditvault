@@ -308,8 +308,8 @@ def test_pages_use_the_same_words(client, vault):
         "<span>Search</span>" in home
         and 'placeholder="Title, text or subreddit"' in home
     )
-    assert "<span>Type</span>" in cat and "<span>Status</span>" in cat
-    assert "<span>Search in category</span>" in cat
+    assert '<label class="field">Type' in cat and '<label class="field">Status' in cat
+    assert '<label class="field grow">Search in category' in cat
     archived = client.get("/?archived=1").text
     assert '<span class="badge warn">archived</span>' in archived  # archived_tone
     assert ">Hide archived</a>" in archived and ">Show archived</a>" in home
@@ -317,7 +317,7 @@ def test_pages_use_the_same_words(client, vault):
 
 def test_connect_page_uses_the_same_words(client):
     page = client.get("/").text
-    assert "<h1>Connect Reddit</h1>" in page
+    assert "<h3>Connect Reddit</h3>" in page
     home = client.get("/api/v1/home").json()
     assert home["connect_title"] == "Connect Reddit"
     assert home["connect_text"] in page

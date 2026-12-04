@@ -1,9 +1,5 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ words.CONNECT_TITLE }}{% endblock %}
 {% block main %}
-<div class="panel"><div class="state">
-  <h1>{{ words.CONNECT_TITLE }}</h1>
-  <p class="muted">{{ words.CONNECT }}</p>
-  <a class="btn primary" href="/auth/login">Connect Reddit</a>
-</div></div>
+<div class="panel">{{ fkp.empty(words.CONNECT_TITLE, words.CONNECT, "Connect Reddit", "/auth/login") }}</div>
 {% endblock %}
