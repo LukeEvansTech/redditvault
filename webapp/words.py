@@ -1,0 +1,124 @@
+"""Every word the pages and the phone show about an item, a filter or a sync, in one place."""
+
+ALL = "All"
+KINDS = {"all": ALL, "post": "Posts", "comment": "Comments"}
+STATUSES = {"all": ALL, "unreviewed": "Unreviewed", "reviewed": "Reviewed"}
+# The archived toggle names the action that leads to each value.
+ARCHIVED = {"0": "Hide archived", "1": "Show archived"}
+
+REVIEWED_BADGE = "reviewed"
+ARCHIVED_BADGE = "archived"
+MARK_REVIEWED = "Mark reviewed"
+MARK_UNREVIEWED = "Mark unreviewed"
+UNSAVE = "Unsave on Reddit"
+UNSAVE_ASK = "Remove this from your saved list on Reddit? It stays here, archived."
+UNSAVED = "Unsaved on Reddit. Kept here as archived."
+ALREADY_ARCHIVED = "This item is already unsaved and archived."
+CHANGED = "This item changed since the page was loaded. Nothing was changed."
+
+SYNC_NOW = "Sync now"
+SYNC_STARTED = "Sync started."
+SYNC_RUNNING = "A sync is already running."
+SYNCING = "Syncing now"
+NEVER = "never"
+CONNECT = (
+    "Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. "
+    "Connect the account to start."
+)
+CONNECT_FIRST = "Connect Reddit on the website first."
+RECONNECT = "Reddit may need reconnecting on the website."
+
+NO_ITEM = "No such item."
+NO_RESULTS = "Nothing matches."
+NO_MATCH = "No items match these filters."
+NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
+EXCERPT = 200
+
+
+def plural(n: int, noun: str) -> str:
+    """'1 item', '3 items'."""
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def items_text(n: int, archived: bool) -> str:
+    """The home list's count."""
+    return plural(n, "item") + (" including archived" if archived else "")
+
+
+def category_text(shown: int, total: int) -> str:
+    """A category's count: what the filters let through of all it holds."""
+    return f"{shown} of {total} items shown"
+
+
+def search_text(n: int, query: str) -> str:
+    """A search's count."""
+    return f"{plural(n, 'result')} for “{query}”"
+
+
+def nothing_saved(archived: bool) -> str:
+    """The home list's empty state."""
+    hidden = "" if archived else ", or all of it is archived"
+    return f"Nothing saved here{hidden}. Use Sync now to fetch your saves."
+
+
+def unsave_failed(error: str) -> str:
+    """Unsave refused by Reddit, or by the stale check."""
+    return f"Unsave failed: {error}"
+
+
+def failure(error: str) -> str:
+    """The notice for a failed last sync."""
+    return f"The last sync failed: {error}."
+
+
+def title(item) -> str:
+    """The line an item is listed under."""
+    if item.item_type == "post":
+        return item.title or "Untitled post"
+    return f"Comment on: {item.post_title}" if item.post_title else "Comment"
+
+
+def _own(item) -> str | None:
+    return (item.selftext if item.item_type == "post" else item.body) or None
+
+
+def text(item) -> str | None:
+    """An item's own text; a link post without any shows its link, as plain text."""
+    if _own(item):
+        return _own(item)
+    if item.item_type == "post" and not item.is_self and item.url:
+        return str(item.url)
+    return None
+
+
+def excerpt(item) -> str | None:
+    """The start of ``text`` the lists show; a link is never cut."""
+    own = _own(item)
+    if own and len(own) > EXCERPT:
+        return own[:EXCERPT] + "…"
+    return text(item)
+
+
+def points(item) -> str:
+    """'42 pts'."""
+    return f"{item.score} pts"
+
+
+def unreviewed_text(n: int) -> str:
+    """The home figure for items waiting to be reviewed."""
+    return f"{n} unreviewed"
+
+
+def archived_text(n: int) -> str:
+    """The home figure for items unsaved on Reddit and kept here."""
+    return f"{n} archived"
+
+
+def author(item) -> str:
+    """'by u/name'."""
+    return f"by u/{item.author or '[deleted]'}"
+
+
+def review_action(item) -> str:
+    """The review button's label."""
+    return MARK_UNREVIEWED if item.reviewed else MARK_REVIEWED

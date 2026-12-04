@@ -1,0 +1,27 @@
+{
+  "name": "redditvault",
+  "version": "dev",
+  "api": 1,
+  "running": false,
+  "last_run": {
+    "id": 2,
+    "trigger": "manual",
+    "started_at": "2026-01-05T05:30:00Z",
+    "finished_at": "2026-01-05T05:30:05Z",
+    "status": "failed",
+    "listings": 0,
+    "alerts": "",
+    "error": "Token refresh failed",
+    "sources": [
+      {
+        "name": "reddit",
+        "count": null,
+        "error": "Token refresh failed",
+        "seconds": 0.2,
+        "partial": false
+      }
+    ]
+  },
+  "last_success_at": "2026-01-04T05:31:00Z",
+  "next_run_at": null
+}

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fieldkit import guard
 
-from . import store
+from . import store, words
 from .auth import flash
 from .sync import start_sync, sync_running, unsave_user_item
 
@@ -22,7 +22,7 @@ PER_PAGE = 20
 def ago(stamp: datetime | None) -> str:
     """A UTC time as 'just now', '5 min ago', '3 h ago' or '4 days ago'."""
     if not stamp:
-        return "never"
+        return words.NEVER
     mins = int((datetime.utcnow() - stamp).total_seconds() // 60)
     if mins < 1:
         return "just now"
@@ -34,7 +34,8 @@ def ago(stamp: datetime | None) -> str:
 
 
 def last_failure() -> dict | None:
-    """The most recent finished run's error, or None when it succeeded (or none ran yet)."""
+    """The most recent finished run's error, or None when it succeeded (or none ran yet).
+    ``reconnect``: the error reads like Reddit refusing the stored token."""
     row = store.get_db().one(
         "SELECT status, error FROM runs WHERE status NOT IN ('running', 'interrupted')"
         " ORDER BY id DESC LIMIT 1"
@@ -78,6 +79,7 @@ def render(request: Request, template: str, nav: str, **ctx):
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.filters["ago"] = ago
+templates.env.globals["words"] = words
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -171,13 +173,18 @@ def _owner() -> store.User:
 
 
 @router.post("/item/{item_id}/review")
-def review(item_id: str, next: str = Form("/")):  # pylint: disable=redefined-builtin
-    """Flip an item between reviewed and not."""
-    user = _owner()
-    item = store.get_item(user.id, item_id)
-    if item is None:
+def review(
+    request: Request,
+    item_id: str,
+    seen: bool = Form(),
+    next: str = Form("/"),  # pylint: disable=redefined-builtin
+):
+    """Flip an item between reviewed and not, from the state the page showed (``seen``)."""
+    done = store.set_reviewed(_owner().id, item_id, seen)
+    if done is None:
         raise HTTPException(404)
-    store.set_state(user.id, item_id, {"reviewed": not item.reviewed})
+    if not done:
+        flash(request, words.CHANGED, "error")
     return RedirectResponse(back(next), status_code=303)
 
 
@@ -190,9 +197,9 @@ def unsave(
     """Unsave on Reddit; the row stays here, archived."""
     result = unsave_user_item(_owner().id, item_id)
     if "error" in result:
-        flash(request, f"Unsave failed: {result['error']}", "error")
+        flash(request, words.unsave_failed(result["error"]), "error")
     else:
-        flash(request, "Unsaved on Reddit. Kept here as archived.", "ok")
+        flash(request, words.UNSAVED, "ok")
     return RedirectResponse(back(next), status_code=303)
 
 
@@ -201,7 +208,9 @@ def sync(request: Request):
     """Sync now: the same incremental sync the daily job runs, started in the background."""
     user = _owner()
     if start_sync(user):
-        flash(request, "Sync started. This page updates when it finishes.", "ok")
+        flash(
+            request, f"{words.SYNC_STARTED} This page updates when it finishes.", "ok"
+        )
     else:
-        flash(request, "A sync is already running.", "info")
+        flash(request, words.SYNC_RUNNING, "info")
     return RedirectResponse("/", status_code=303)

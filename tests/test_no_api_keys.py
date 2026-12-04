@@ -8,6 +8,7 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+
 from webapp import auth, store, views
 from webapp.app import create_app
 from webapp.store import SCHEMA
@@ -43,9 +44,15 @@ def test_a_key_header_changes_nothing_on_kept_routes(client, user, saved_item, h
     for path in ("/", "/search?q=test", "/health"):
         plain, keyed = client.get(path), client.get(path, headers=headers)
         assert (keyed.status_code, keyed.text) == (plain.status_code, plain.text)
-    assert client.post("/item/abc123/review", headers=headers).status_code == 303
+    seen = {"seen": "0"}
+    assert (
+        client.post("/item/abc123/review", data=seen, headers=headers).status_code
+        == 303
+    )
     evil = {"Origin": "https://evil.example", **headers}
-    assert client.post("/item/abc123/review", headers=evil).status_code == 403
+    assert (
+        client.post("/item/abc123/review", data=seen, headers=evil).status_code == 403
+    )
 
 
 @pytest.mark.parametrize(

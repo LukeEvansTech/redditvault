@@ -5,6 +5,7 @@
 from datetime import datetime
 
 import pytest
+
 from webapp import store
 
 
@@ -110,24 +111,34 @@ def test_search_with_query(client, saved_item):
 
 def test_review_toggle_flips_and_goes_back(client, user, saved_item):
     resp = client.post(
-        f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1"}
+        f"/item/{saved_item.reddit_id}/review", data={"next": "/?page=1", "seen": "0"}
     )
     assert (resp.status_code, resp.headers["location"]) == (303, "/?page=1")
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
-    client.post(f"/item/{saved_item.reddit_id}/review")
+    client.post(f"/item/{saved_item.reddit_id}/review", data={"seen": "1"})
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+
+
+def test_review_from_a_stale_page_changes_nothing(client, user, saved_item):
+    # Two tabs showed it unreviewed; the first marks it, the second must not undo that.
+    for _ in range(2):
+        client.post(f"/item/{saved_item.reddit_id}/review", data={"seen": "0"})
+    assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
+    assert "This item changed since the page was loaded" in client.get("/").text
 
 
 @pytest.mark.parametrize(
     "target", ["https://evil.example/", "//evil.example", "/\\evil"]
 )
 def test_forms_never_redirect_off_site(client, saved_item, target):
-    resp = client.post(f"/item/{saved_item.reddit_id}/review", data={"next": target})
+    resp = client.post(
+        f"/item/{saved_item.reddit_id}/review", data={"next": target, "seen": "0"}
+    )
     assert resp.headers["location"] == "/"
 
 
 def test_review_unknown_item(client, user):
-    assert client.post("/item/nope/review").status_code == 404
+    assert client.post("/item/nope/review", data={"seen": "0"}).status_code == 404
 
 
 def test_unsave_failure_keeps_the_row_unarchived(client, user, saved_item):
@@ -178,12 +189,17 @@ def test_every_browser_mutation_checks_the_origin(
 
 def test_review_from_the_same_origin_or_no_origin_works(client, user, saved_item):
     same = client.post(
-        f"/item/{saved_item.reddit_id}/review", headers={"Origin": "http://localhost"}
+        f"/item/{saved_item.reddit_id}/review",
+        data={"seen": "0"},
+        headers={"Origin": "http://localhost"},
     )
     assert same.status_code == 303
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is True
     assert (
-        client.post(f"/item/{saved_item.reddit_id}/review").status_code == 303
+        client.post(
+            f"/item/{saved_item.reddit_id}/review", data={"seen": "1"}
+        ).status_code
+        == 303
     )  # curl
     assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
 

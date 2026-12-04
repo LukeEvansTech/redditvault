@@ -11,11 +11,11 @@
   {{ archive_toggle(show_archived, href) }}
 </form>
 {% if query %}
-<p class="muted"><span class="num">{{ total }}</span> result{{ '' if total == 1 else 's' }} for “{{ query }}”{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
+<p class="muted">{{ words.search_text(total, query) }}{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">Nothing matches.</p></div></div>
+<div class="panel"><div class="state"><p class="muted">{{ words.NO_RESULTS }}</p></div></div>
 {% endif %}
 {% endif %}
 {% endblock %}

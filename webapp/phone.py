@@ -1,0 +1,258 @@
+"""The JSON a phone app reads, under /api/v1: the pages' queries, writes and words. No sign-in
+here; the gateway checks the phone's token before a request arrives. Connecting Reddit stays on
+the website."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
+from fieldkit import api, guard
+from pydantic import BaseModel, ConfigDict, StrictBool
+
+from . import store, words
+from .categories import get_all_categories
+from .sync import start_sync, sync_running, unsave_user_item
+from .views import last_failure
+
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(guard.same_origin)])
+MAX_QUERY = 200
+
+
+class Seen(BaseModel):
+    """A write's body: the state the phone showed when the person pressed the button."""
+
+    model_config = ConfigDict(extra="forbid")
+    seen: StrictBool
+
+
+def _iso(stamp: datetime | None) -> str | None:
+    # The store keeps naive UTC; api.iso would read a naive time as local.
+    return api.iso(stamp.replace(tzinfo=UTC)) if stamp else None
+
+
+def _owner() -> store.User:
+    user = store.find_user()
+    if user is None:
+        raise api.Problem(422, words.CONNECT_FIRST)
+    return user
+
+
+def _choice(request: Request, key: str, known: dict[str, str], default: str) -> str:
+    value = request.query_params.get(key, default)
+    if value not in known:
+        raise api.Problem(400, f"{key} must be one of: {', '.join(known)}")
+    return value
+
+
+def _archived(request: Request) -> bool:
+    return _choice(request, "archived", words.ARCHIVED, "0") == "1"
+
+
+def _query(request: Request, required: bool) -> str:
+    text = request.query_params.get("q", "").strip()
+    if len(text) > MAX_QUERY or (required and not text):
+        raise api.Problem(400, f"q must be 1 to {MAX_QUERY} characters")
+    return text.lower()
+
+
+def card(item: Any, full: bool = False) -> dict[str, Any]:
+    """An item as the pages list it; ``full`` adds its whole text."""
+    archived = bool(item.archived)
+    out = {
+        "id": item.reddit_id,
+        "kind": item.item_type,
+        "subreddit": item.subreddit,
+        "subreddit_label": f"r/{item.subreddit}",
+        "category": item.category,
+        "title": words.title(item),
+        "excerpt": words.excerpt(item),
+        "author_text": words.author(item),
+        "created_at": _iso(item.created_utc),
+        "score": item.score,
+        "score_text": words.points(item),
+        "permalink": item.permalink,
+        "notes": item.notes or None,
+        "reviewed": bool(item.reviewed),
+        "reviewed_label": words.REVIEWED_BADGE if item.reviewed else None,
+        "archived": archived,
+        "archived_label": words.ARCHIVED_BADGE if archived else None,
+        "review_action": words.review_action(item),
+        "unsave_action": None if archived else words.UNSAVE,
+        "unsave_ask": None if archived else words.UNSAVE_ASK,
+    }
+    if full:
+        out["text"] = words.text(item)
+        out["synced_at"] = _iso(item.synced_at)
+    return out
+
+
+@router.get("/home")
+def home() -> dict[str, Any]:
+    """The home page's figures, the account and its last sync."""
+    user = store.find_user()
+    syncing = sync_running()
+    # Before Reddit is connected: the same keys, empty, and the connect page's words.
+    counts = (
+        store.user_counts(user.id)
+        if user
+        else {"items": 0, "unreviewed": 0, "archived": 0}
+    )
+    failed = last_failure() if user else None
+    synced = user.last_sync_at if user else None
+    return {
+        "account": (
+            {"username": user.username, "label": f"u/{user.username}"} if user else None
+        ),
+        "connect_text": None if user else words.CONNECT,
+        "syncing": syncing,
+        "syncing_label": words.SYNCING if syncing else None,
+        "sync_action": words.SYNC_NOW if user and not syncing else None,
+        "last_sync_at": _iso(synced),
+        "last_sync_label": words.NEVER if user and not synced else None,
+        "last_failure_text": words.failure(failed["error"]) if failed else None,
+        "reconnect_text": words.RECONNECT if failed and failed["reconnect"] else None,
+        "items": counts["items"],
+        "items_text": words.items_text(counts["items"], False),
+        "unreviewed": counts["unreviewed"],
+        "unreviewed_text": words.unreviewed_text(counts["unreviewed"]),
+        "archived": counts["archived"],
+        "archived_text": words.archived_text(counts["archived"]),
+    }
+
+
+@router.get("/filters")
+def filters(request: Request) -> dict[str, Any]:
+    """Every filter's choices with their words, and counts as the home page shows them."""
+    user, archived = _owner(), _archived(request)
+    cats = store.category_counts(user.id, archived)
+    return {
+        "all_label": words.ALL,
+        "categories": [
+            {"value": c["name"], "label": c["name"], "count": c["count"]} for c in cats
+        ],
+        "no_categories_text": None if cats else words.NO_CATEGORIES,
+        "subreddits": [
+            {"value": s["name"], "label": f"r/{s['name']}", "count": s["count"]}
+            for s in store.subreddit_counts(user.id, archived)
+        ],
+        "kinds": [{"value": k, "label": v} for k, v in words.KINDS.items()],
+        "statuses": [{"value": k, "label": v} for k, v in words.STATUSES.items()],
+        "archived": [{"value": k, "label": v} for k, v in words.ARCHIVED.items()],
+        "defaults": {"kind": "all", "status": "all", "archived": "0"},
+    }
+
+
+@router.get("/items")
+def items(request: Request) -> dict[str, Any]:
+    """The home list, newest first: one subreddit or all of them."""
+    user, archived = _owner(), _archived(request)
+    sub = request.query_params.get("subreddit") or None
+    if sub is not None and sub not in {
+        s["name"] for s in store.subreddit_counts(user.id, True)
+    }:
+        raise api.Problem(400, "subreddit must be one the vault holds")
+    page = api.page_number(request)
+    found = store.items_page(user.id, sub, page, api.PER_PAGE, archived)
+    out = api.paged([card(i) for i in found.items], page, found.total, api.PER_PAGE)
+    out["count_text"] = words.items_text(found.total, archived)
+    out["empty_text"] = None if found.total else words.nothing_saved(archived)
+    return out
+
+
+@router.get("/categories/{name}")
+def category(name: str, request: Request) -> dict[str, Any]:
+    """One category, with the category page's type, status, text and archived filters."""
+    user, archived = _owner(), _archived(request)
+    kind = _choice(request, "kind", words.KINDS, "all")
+    status = _choice(request, "status", words.STATUSES, "all")
+    text = _query(request, required=False)
+    page = api.page_number(request)
+    known = set(get_all_categories()) | {
+        c["name"] for c in store.category_counts(user.id, True)
+    }
+    if name not in known:
+        raise api.Problem(404, "No such category.")
+    total, rows, subs = store.category_items(
+        user.id, name, kind, status, text, archived
+    )
+    # shortcut: the category query reads every match and the page is cut here; fine for one
+    # person's saves, give category_items a LIMIT if a category grows past a few thousand.
+    first, end = (page - 1) * api.PER_PAGE, page * api.PER_PAGE
+    out = api.paged(
+        [card(i) for i in rows[first:end]],
+        page,
+        len(rows),
+        api.PER_PAGE,
+    )
+    out["name"] = name
+    out["count_text"] = words.category_text(len(rows), total)
+    out["empty_text"] = None if rows else words.NO_MATCH
+    out["subreddits"] = [{"value": s, "label": f"r/{s}"} for s in subs]
+    return out
+
+
+@router.get("/search")
+def search(request: Request) -> dict[str, Any]:
+    """Search titles, text and subreddits, newest first."""
+    user, archived = _owner(), _archived(request)
+    text = _query(request, required=True)
+    page = api.page_number(request)
+    total, rows = store.search_items(
+        user.id, text, api.PER_PAGE, archived, (page - 1) * api.PER_PAGE
+    )
+    out = api.paged([card(i) for i in rows], page, total, api.PER_PAGE)
+    out["count_text"] = words.search_text(total, text)
+    out["empty_text"] = None if total else words.NO_RESULTS
+    return out
+
+
+def _item(user: store.User, item_id: str) -> Any:
+    item = store.get_item(user.id, item_id)
+    if item is None:
+        raise api.Problem(404, words.NO_ITEM)
+    return item
+
+
+@router.get("/items/{item_id}")
+def one_item(item_id: str) -> dict[str, Any]:
+    """One item, with its whole text."""
+    return card(_item(_owner(), item_id), full=True)
+
+
+@router.post("/items/{item_id}/review")
+def review(item_id: str, body: Seen) -> dict[str, Any]:
+    """Flip reviewed, from the value the phone showed: the page form's write."""
+    user = _owner()
+    done = store.set_reviewed(user.id, item_id, body.seen)
+    if done is None:
+        raise api.Problem(404, words.NO_ITEM)
+    if not done:
+        current = bool(_item(user, item_id).reviewed)
+        raise api.Problem(409, words.CHANGED, current=current)
+    return card(_item(user, item_id), full=True)
+
+
+@router.post("/items/{item_id}/unsave")
+def unsave(item_id: str, body: Seen) -> dict[str, Any]:
+    """Unsave on Reddit and archive here: the page form's write. ``seen`` is archived."""
+    user = _owner()
+    result = unsave_user_item(user.id, item_id, body.seen)
+    if "error" in result:
+        status = result["status"]
+        if status == 404:
+            raise api.Problem(404, words.NO_ITEM)
+        if status == 409:
+            raise api.Problem(409, result["error"], current=result["current"])
+        if status == 422:
+            raise api.Problem(422, result["error"])
+        raise api.Problem(502, words.unsave_failed(result["error"]))
+    return {"message": words.UNSAVED, "item": card(_item(user, item_id), full=True)}
+
+
+@router.post("/sync", status_code=202)
+def sync_now() -> Any:
+    """Sync now: the page's button. Refused while a sync runs."""
+    if not start_sync(_owner()):
+        return api.problem(422, words.SYNC_RUNNING)
+    return JSONResponse({"message": words.SYNC_STARTED}, status_code=202)

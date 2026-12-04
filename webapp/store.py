@@ -441,6 +441,36 @@ def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
     return get_item(user_id, reddit_id)
 
 
+def set_reviewed(user_id: int, reddit_id: str, seen: bool) -> bool | None:
+    """Flip ``reviewed``, but only away from ``seen``, the value the page or phone showed: one
+    conditional UPDATE. True: flipped. False: it had changed meanwhile. None: no such item.
+    """
+    with get_db().tx() as c:
+        cur = c.execute(
+            "UPDATE saved_items SET reviewed = ? WHERE user_id = ? AND reddit_id = ?"
+            " AND coalesce(reviewed, 0) = ?",
+            (int(not seen), user_id, reddit_id, int(seen)),
+        )
+        if cur.rowcount:
+            return True
+        found = c.execute(
+            "SELECT 1 FROM saved_items WHERE user_id = ? AND reddit_id = ?",
+            (user_id, reddit_id),
+        ).fetchone()
+        return False if found else None
+
+
+def archive_item(user_id: int, reddit_id: str) -> bool:
+    """Mark an item archived unless it already is. True when this call archived it."""
+    with get_db().tx() as c:
+        cur = c.execute(
+            "UPDATE saved_items SET archived = 1 WHERE user_id = ? AND reddit_id = ?"
+            " AND coalesce(archived, 0) = 0",
+            (user_id, reddit_id),
+        )
+        return cur.rowcount > 0
+
+
 def _live(archived: bool) -> str:
     """The clause that hides archived rows, unless the page was asked to show them."""
     return "" if archived else " AND coalesce(archived, 0) = 0"
@@ -522,8 +552,8 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     return total, [_read(r) for r in rows], sorted(r["subreddit"] for r in subs)
 
 
-def search_items(
-    user_id: int, text: str, limit: int = 100, archived: bool = False
+def search_items(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    user_id: int, text: str, limit: int = 100, archived: bool = False, offset: int = 0
 ) -> tuple[int, list[Record]]:
     """Items matching ``text`` in title, body, selftext or subreddit: (all matches, first few)."""
     db = get_db()
@@ -531,11 +561,24 @@ def search_items(
     args = [user_id] + [f"%{text}%"] * 4
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
-        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ?",
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ? OFFSET ?",
         *args,
         limit,
+        offset,
     )
     return total, [_read(r) for r in rows]
+
+
+def user_counts(user_id: int) -> dict:
+    """The home figures: items not archived, how many of them unreviewed, and archived."""
+    row = get_db().one(
+        "SELECT coalesce(sum(coalesce(archived, 0) = 0), 0) AS items,"
+        " coalesce(sum(coalesce(archived, 0) = 0 AND coalesce(reviewed, 0) = 0), 0)"
+        " AS unreviewed, coalesce(sum(archived = 1), 0) AS archived"
+        " FROM saved_items WHERE user_id = ?",
+        user_id,
+    )
+    return dict(row)
 
 
 def item_counts() -> dict:

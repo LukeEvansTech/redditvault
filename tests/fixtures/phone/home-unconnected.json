@@ -1,0 +1,17 @@
+{
+  "account": null,
+  "connect_text": "Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. Connect the account to start.",
+  "syncing": false,
+  "syncing_label": null,
+  "sync_action": null,
+  "last_sync_at": null,
+  "last_sync_label": null,
+  "last_failure_text": null,
+  "reconnect_text": null,
+  "items": 0,
+  "items_text": "0 items",
+  "unreviewed": 0,
+  "unreviewed_text": "0 unreviewed",
+  "archived": 0,
+  "archived_text": "0 archived"
+}

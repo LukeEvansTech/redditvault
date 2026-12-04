@@ -4,7 +4,7 @@
 {% block head %}{% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
 {% if last_failure %}
-<p class="notice error" role="alert">The last sync failed: {{ last_failure.error }}.{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
+<p class="notice error" role="alert">{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
 {% endif %}
 <form class="panel filters" method="get" action="/search">
   <label class="field grow"><span>Search</span>
@@ -20,21 +20,21 @@
   <div class="pad"><ul class="chips">
     {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ c.count }}</b></a></li>{% endfor %}
   </ul></div>
-  {% else %}<div class="state"><p class="muted">No categories yet. Sync to fetch your saved items.</p></div>{% endif %}
+  {% else %}<div class="state"><p class="muted">{{ words.NO_CATEGORIES }}</p></div>{% endif %}
 </section>
 
 {% if subreddits %}
 <ul class="chips">
-  <li><a class="chip" href="{{ href(subreddit=None, page=None) }}" {% if not current_subreddit %}aria-current="true"{% endif %}>All</a></li>
+  <li><a class="chip" href="{{ href(subreddit=None, page=None) }}" {% if not current_subreddit %}aria-current="true"{% endif %}>{{ words.ALL }}</a></li>
   {% for s in subreddits[:30] %}<li><a class="chip" href="{{ href(subreddit=s.name, page=None) }}" {% if current_subreddit == s.name %}aria-current="true"{% endif %}>r/{{ s.name }} <b class="num">{{ s.count }}</b></a></li>{% endfor %}
 </ul>
 {% endif %}
 
-<p class="muted"><span class="num">{{ pagination.total }}</span> item{{ '' if pagination.total == 1 else 's' }}{{ ' including archived' if show_archived else '' }}</p>
+<p class="muted">{{ words.items_text(pagination.total, show_archived) }}</p>
 {% if pagination.items %}
 <section class="panel"><ul class="plain">{% for item in pagination.items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">Nothing saved here{{ '' if show_archived else ', or all of it is archived' }}. Use Sync now to fetch your saves.</p></div></div>
+<div class="panel"><div class="state"><p class="muted">{{ words.nothing_saved(show_archived) }}</p></div></div>
 {% endif %}
 
 {% if pagination.pages > 1 %}

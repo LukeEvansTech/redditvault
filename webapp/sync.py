@@ -9,7 +9,7 @@ from typing import Any
 
 from fieldkit import runs
 
-from . import reddit, runtime, store
+from . import reddit, runtime, store, words
 from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
@@ -282,46 +282,55 @@ def _run_sync(ledger, user: store.User, full_sync: bool, trigger: str) -> dict:
         store.update_user(user.id, sync_in_progress=False)
 
 
-def unsave_user_item(user_id: int, item_id: str) -> dict:
+def unsave_user_item(user_id: int, item_id: str, seen: bool = False) -> dict:
     """
     Unsave an item for a user on Reddit and mark the local row archived.
 
     Args:
         user_id: The user's database ID
         item_id: The reddit_id of the item to unsave
+        seen: Whether the page or phone showed the item archived (only one not archived
+            offers Unsave)
 
     Returns:
-        Dict with status
+        Dict with status; an error also carries the HTTP ``status`` it means, and a stale
+        one the ``current`` archived value
     """
     user = store.get_user(user_id)
 
     if not user:
-        return {"error": "User not found"}
+        return {"error": "User not found", "status": 404}
 
     # Find the item
     item = store.get_item(user_id, item_id)
     if not item:
-        return {"error": "Item not found"}
+        return {"error": "Item not found", "status": 404}
+    archived = bool(item.archived)
+    if archived != seen:
+        return {"error": words.CHANGED, "status": 409, "current": archived}
+    if archived:
+        return {"error": words.ALREADY_ARCHIVED, "status": 422}
 
     try:
         # Check if token needs refresh
         if user.is_token_expired() and not refresh_access_token(user):
-            return {"error": "Token refresh failed"}
+            return {"error": "Token refresh failed", "status": 502}
 
         # Unsave on Reddit
         sync_service = RedditSyncService(user, runtime.config)
         sync_service.unsave_item(item.reddit_fullname)
 
-        # Keep the row: the vault holds what was removed from Reddit
-        store.set_state(user_id, item_id, {"archived": True})
+        # Keep the row: the vault holds what was removed from Reddit. Two unsaves at once both
+        # reach Reddit (unsaving twice is harmless); only one archives.
+        store.archive_item(user_id, item_id)
 
         return {"status": "success"}
 
     except RedditAPIError as e:
-        return {"error": str(e)}
+        return {"error": str(e), "status": 502}
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         log.error(
             "Unsave error for user %s, item %s: %s", user_id, item_id, type(e).__name__
         )
-        return {"error": "Unsave failed unexpectedly"}
+        return {"error": "Unsave failed unexpectedly", "status": 502}
