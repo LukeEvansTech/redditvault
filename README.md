@@ -93,8 +93,12 @@ starts, one more if a scheduled time passed while it was down. **Sync now** and
 connecting Reddit start a sync in the background and return at once. Every
 trigger takes the same lock, so two syncs never overlap. A sync never
 un-archives an item, and a failed sync is recorded as failed in the run ledger.
-There are no API keys and no JSON API: the app answers its pages, `/health` and
-`/metrics`.
+There are no API keys. Besides its pages, `/health` and `/metrics`, the app
+answers JSON for a phone app under `/api/v1` (`webapp/phone.py`): the same lists,
+filters, words and writes as the pages, plus the sync's status and runs. The
+gateway in front signs the phone in, as it signs in the browser; a write carries
+the state the phone showed (`seen`) and a stale one is refused with 409. The
+exact answers are in `tests/fixtures/phone/`.
 
 ## Development
 

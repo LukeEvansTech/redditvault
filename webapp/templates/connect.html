@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Connect Reddit{% endblock %}
+{% block title %}{{ words.CONNECT_TITLE }}{% endblock %}
 {% block main %}
 <div class="panel"><div class="state">
-  <h1>Connect Reddit</h1>
-  <p class="muted">Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. Connect the account to start.</p>
+  <h1>{{ words.CONNECT_TITLE }}</h1>
+  <p class="muted">{{ words.CONNECT }}</p>
   <a class="btn primary" href="/auth/login">Connect Reddit</a>
 </div></div>
 {% endblock %}

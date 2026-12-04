@@ -321,7 +321,7 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
     assert store.subreddit_counts(1)[0] == {"name": "homelab", "count": 2}
     assert store.get_item(1, "i0").created_utc == datetime(2025, 1, 1, 1, 2, 3, 4)
     assert client.get("/").status_code == 200
-    assert client.post("/item/i1/review").status_code == 303
+    assert client.post("/item/i1/review", data={"seen": "0"}).status_code == 303
     assert store.get_item(1, "i1").reviewed is True
     store.set_state(1, "i1", {"notes": "n"})
     store.update_user(1, last_sync_at=datetime(2026, 1, 1))

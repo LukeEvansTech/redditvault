@@ -1,0 +1,46 @@
+{
+  "items": [
+    {
+      "id": 2,
+      "trigger": "manual",
+      "started_at": "2026-01-05T05:30:00Z",
+      "finished_at": "2026-01-05T05:30:05Z",
+      "status": "failed",
+      "listings": 0,
+      "alerts": "",
+      "error": "Token refresh failed",
+      "sources": [
+        {
+          "name": "reddit",
+          "count": null,
+          "error": "Token refresh failed",
+          "seconds": 0.2,
+          "partial": false
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "trigger": "schedule",
+      "started_at": "2026-01-04T05:30:00Z",
+      "finished_at": "2026-01-04T05:31:00Z",
+      "status": "success",
+      "listings": 4,
+      "alerts": "",
+      "error": null,
+      "sources": [
+        {
+          "name": "reddit",
+          "count": 4,
+          "error": null,
+          "seconds": 1.5,
+          "partial": false
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 2
+}

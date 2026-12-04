@@ -4,22 +4,18 @@
 {% block main %}
 <p><a href="/">Back to saved</a></p>
 <h1>{{ name }}</h1>
-<p class="muted"><span class="num">{{ items | length }}</span> of <span class="num">{{ total }}</span> items shown</p>
+<p class="muted">{{ words.category_text(items | length, total) }}</p>
 
 <form class="panel filters" method="get">
-  <label class="field"><span>Type</span>
+  <label class="field"><span>{{ words.FILTER_LABELS.type }}</span>
     <select class="input" name="type">
-      <option value="all" {{ 'selected' if filter_type == 'all' }}>All</option>
-      <option value="post" {{ 'selected' if filter_type == 'post' }}>Posts</option>
-      <option value="comment" {{ 'selected' if filter_type == 'comment' }}>Comments</option>
+      {% for value, label in words.KINDS.items() %}<option value="{{ value }}" {{ 'selected' if filter_type == value }}>{{ label }}</option>{% endfor %}
     </select></label>
-  <label class="field"><span>Status</span>
+  <label class="field"><span>{{ words.FILTER_LABELS.status }}</span>
     <select class="input" name="status">
-      <option value="all" {{ 'selected' if filter_status == 'all' }}>All</option>
-      <option value="unreviewed" {{ 'selected' if filter_status == 'unreviewed' }}>Unreviewed</option>
-      <option value="reviewed" {{ 'selected' if filter_status == 'reviewed' }}>Reviewed</option>
+      {% for value, label in words.STATUSES.items() %}<option value="{{ value }}" {{ 'selected' if filter_status == value }}>{{ label }}</option>{% endfor %}
     </select></label>
-  <label class="field grow"><span>Search in category</span>
+  <label class="field grow"><span>{{ words.FILTER_LABELS.category_search }}</span>
     <input class="input" type="search" name="q" value="{{ search }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Filter</button>
@@ -31,6 +27,6 @@
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">No items match these filters.</p></div></div>
+<div class="panel"><div class="state"><p class="muted">{{ words.NO_MATCH }}</p></div></div>
 {% endif %}
 {% endblock %}

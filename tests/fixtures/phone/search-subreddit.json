@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "ex3",
+      "kind": "post",
+      "kind_label": "post",
+      "kind_tone": "plain",
+      "subreddit": "examplelinks",
+      "subreddit_label": "r/examplelinks",
+      "category": "Uncategorized",
+      "title": "A link to a sample page",
+      "excerpt": "https://example.org/sample-page",
+      "author_text": "by u/[deleted]",
+      "created_at": "2026-01-02T08:00:00Z",
+      "score": 12,
+      "score_text": "12 pts",
+      "permalink": "https://reddit.com/r/examplelinks/comments/ex3/sample/",
+      "permalink_label": "Open on Reddit",
+      "notes": null,
+      "reviewed": false,
+      "reviewed_label": null,
+      "reviewed_tone": null,
+      "archived": false,
+      "archived_label": null,
+      "archived_tone": null,
+      "labels": {
+        "category": "Category",
+        "score": "Score",
+        "posted": "Posted",
+        "synced": "Synced",
+        "note": "Note"
+      },
+      "review_action": "Mark reviewed",
+      "unsave_action": "Unsave on Reddit",
+      "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 1,
+  "count_text": "1 result for “sample”",
+  "empty_text": null
+}

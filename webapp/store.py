@@ -441,17 +441,63 @@ def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
     return get_item(user_id, reddit_id)
 
 
+def set_reviewed(user_id: int, reddit_id: str, seen: bool) -> bool | None:
+    """Flip ``reviewed``, but only away from ``seen``, the value the page or phone showed: one
+    conditional UPDATE. True: flipped. False: it had changed meanwhile. None: no such item.
+    """
+    with get_db().tx() as c:
+        cur = c.execute(
+            "UPDATE saved_items SET reviewed = ? WHERE user_id = ? AND reddit_id = ?"
+            " AND coalesce(reviewed, 0) = ?",
+            (int(not seen), user_id, reddit_id, int(seen)),
+        )
+        if cur.rowcount:
+            return True
+        found = c.execute(
+            "SELECT 1 FROM saved_items WHERE user_id = ? AND reddit_id = ?",
+            (user_id, reddit_id),
+        ).fetchone()
+        return False if found else None
+
+
+def archive_item(user_id: int, reddit_id: str) -> bool:
+    """Mark an item archived unless it already is. True when this call archived it."""
+    with get_db().tx() as c:
+        cur = c.execute(
+            "UPDATE saved_items SET archived = 1 WHERE user_id = ? AND reddit_id = ?"
+            " AND coalesce(archived, 0) = 0",
+            (user_id, reddit_id),
+        )
+        return cur.rowcount > 0
+
+
 def _live(archived: bool) -> str:
     """The clause that hides archived rows, unless the page was asked to show them."""
     return "" if archived else " AND coalesce(archived, 0) = 0"
 
 
-def items_page(
+def _kind_status(item_type: str, status: str) -> tuple[str, list[Any]]:
+    """The type and review-status filters as SQL; "all" adds nothing."""
+    where, args = "", []
+    if item_type != "all":
+        where += " AND item_type = ?"
+        args.append(item_type)
+    # A row from before the column had a default holds NULL: it reads as not reviewed.
+    if status == "reviewed":
+        where += " AND coalesce(reviewed, 0) = 1"
+    elif status == "unreviewed":
+        where += " AND coalesce(reviewed, 0) = 0"
+    return where, args
+
+
+def items_page(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     user_id: int,
     subreddit: str | None,
     page: int,
     per_page: int,
     archived: bool = False,
+    item_type: str = "all",
+    status: str = "all",
 ) -> Page:
     """Newest first. A page below 1 is page 1, and one past the end is empty."""
     page = max(page, 1)
@@ -460,6 +506,9 @@ def items_page(
     if subreddit:
         where += " AND subreddit = ?"
         args.append(subreddit)
+    more, more_args = _kind_status(item_type, status)
+    where += more
+    args += more_args
     db = get_db()
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
@@ -503,14 +552,8 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     """Everything in a category: (total ignoring filters, filtered items, its subreddits)."""
     db = get_db()
     base, args = "user_id = ? AND category = ?" + _live(archived), [user_id, name]
-    where, found = base, list(args)
-    if item_type != "all":
-        where += " AND item_type = ?"
-        found.append(item_type)
-    if status == "reviewed":
-        where += " AND reviewed = 1"
-    elif status == "unreviewed":
-        where += " AND reviewed = 0"
+    extra = _kind_status(item_type, status)
+    where, found = base + extra[0], args + extra[1]
     if text:
         where += f" AND {_SEARCH}"
         found += [f"%{text}%"] * 4
@@ -522,20 +565,41 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     return total, [_read(r) for r in rows], sorted(r["subreddit"] for r in subs)
 
 
-def search_items(
-    user_id: int, text: str, limit: int = 100, archived: bool = False
+def search_items(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    user_id: int,
+    text: str,
+    limit: int = 100,
+    archived: bool = False,
+    offset: int = 0,
+    subreddit: str | None = None,
 ) -> tuple[int, list[Record]]:
     """Items matching ``text`` in title, body, selftext or subreddit: (all matches, first few)."""
     db = get_db()
     where = f"user_id = ? AND {_SEARCH}{_live(archived)}"
-    args = [user_id] + [f"%{text}%"] * 4
+    args: list[Any] = [user_id] + [f"%{text}%"] * 4
+    if subreddit:
+        where += " AND subreddit = ?"
+        args.append(subreddit)
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
-        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ?",
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ? OFFSET ?",
         *args,
         limit,
+        offset,
     )
     return total, [_read(r) for r in rows]
+
+
+def user_counts(user_id: int) -> dict:
+    """The home figures: items not archived, how many of them unreviewed, and archived."""
+    row = get_db().one(
+        "SELECT coalesce(sum(coalesce(archived, 0) = 0), 0) AS items,"
+        " coalesce(sum(coalesce(archived, 0) = 0 AND coalesce(reviewed, 0) = 0), 0)"
+        " AS unreviewed, coalesce(sum(archived = 1), 0) AS archived"
+        " FROM saved_items WHERE user_id = ?",
+        user_id,
+    )
+    return dict(row)
 
 
 def item_counts() -> dict:

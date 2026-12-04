@@ -3,8 +3,11 @@
 A FastAPI webapp. It connects Reddit by OAuth (the cluster gateway signs the
 person in), syncs saved items into SQLite, and serves pages on the shared
 fieldkit design for browsing, searching and marking items reviewed; Unsave marks
-a row archived and archived rows are hidden unless asked. There are no API keys
-and no JSON API.
+a row archived and archived rows are hidden unless asked. There are no API keys.
+`webapp/phone.py` answers JSON for a phone app under `/api/v1` with the pages'
+queries and writes; every word either shows lives in `webapp/words.py`, and
+`tests/fixtures/phone/*.json` are its exact answers (`RECORD_PHONE=1` rewrites
+them).
 
 Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 

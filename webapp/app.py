@@ -8,10 +8,10 @@ from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
-from fieldkit import design, guard, metrics, runs, scheduler
+from fieldkit import api, design, guard, metrics, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, runtime, store, sync, views
+from . import auth, phone, runtime, store, sync, views
 from .config import Config
 from .ledger import open_ledger
 from .store import item_counts, open_db
@@ -85,6 +85,7 @@ def create_app(config_class=Config) -> VaultApp:
 
     app.include_router(auth.router)
     app.include_router(views.router)
+    app.include_router(phone.router)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     @app.get("/health")
@@ -100,6 +101,22 @@ def create_app(config_class=Config) -> VaultApp:
             body, media_type="text/plain; version=0.0.4; charset=utf-8"
         )
 
+    # After every other route and handler: the phone's status, runs and error shape.
+    api.mount(
+        app,
+        name="redditvault",
+        version=os.environ.get("APP_VERSION", "dev"),
+        db=runtime.db,
+        next_run=(
+            (
+                lambda: scheduler.next_time(
+                    settings["SYNC_SCHEDULE"], settings["SYNC_TIMEZONE"]
+                )
+            )
+            if settings.get("SCHEDULER", False)
+            else None
+        ),
+    )
     return app
 
 
