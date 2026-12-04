@@ -38,6 +38,13 @@ def _owner() -> store.User:
     return user
 
 
+def _only(request: Request, *keys: str) -> None:
+    """Refuse a parameter this route does not apply, rather than answer as if it did."""
+    for key in request.query_params:
+        if key not in (*keys, "page"):
+            raise api.Problem(400, f"{key} is not a filter here: use {', '.join(keys)}")
+
+
 def _choice(request: Request, key: str, known: dict[str, str], default: str) -> str:
     value = request.query_params.get(key, default)
     if value not in known:
@@ -143,6 +150,7 @@ def home() -> dict[str, Any]:
 @router.get("/filters")
 def filters(request: Request) -> dict[str, Any]:
     """Every filter's choices with their words, and counts as the home page shows them."""
+    _only(request, "archived")
     user, archived = _owner(), _archived(request)
     cats = store.category_counts(user.id, archived)
     return {
@@ -167,6 +175,7 @@ def filters(request: Request) -> dict[str, Any]:
 def items(request: Request) -> dict[str, Any]:
     """The home list, newest first: one subreddit or all, and the category page's type and
     status filters."""
+    _only(request, "archived", "subreddit", "kind", "status")
     user, archived = _owner(), _archived(request)
     sub = _subreddit(request, user)
     kind = _choice(request, "kind", words.KINDS, "all")
@@ -184,6 +193,7 @@ def items(request: Request) -> dict[str, Any]:
 @router.get("/categories/{name}")
 def category(name: str, request: Request) -> dict[str, Any]:
     """One category, with the category page's type, status, text and archived filters."""
+    _only(request, "archived", "kind", "status", "q")
     user, archived = _owner(), _archived(request)
     kind = _choice(request, "kind", words.KINDS, "all")
     status = _choice(request, "status", words.STATUSES, "all")
@@ -215,7 +225,9 @@ def category(name: str, request: Request) -> dict[str, Any]:
 
 @router.get("/search")
 def search(request: Request) -> dict[str, Any]:
-    """Search titles, text and subreddits, newest first; optionally in one subreddit."""
+    """Search titles, text and subreddits, newest first; optionally in one subreddit. Like the
+    page's search it has no type or status filter, so those are refused."""
+    _only(request, "archived", "q", "subreddit")
     user, archived = _owner(), _archived(request)
     text = _query(request, required=True)
     sub = _subreddit(request, user)

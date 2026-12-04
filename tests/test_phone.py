@@ -329,3 +329,19 @@ def test_a_row_with_no_reviewed_value_counts_as_unreviewed(client, vault, app):
     unreviewed = client.get("/api/v1/items?status=unreviewed").json()
     assert "ex1" in [i["id"] for i in unreviewed["items"]]
     assert unreviewed["total"] == client.get("/api/v1/home").json()["unreviewed"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/search?q=sample&kind=comment",
+        "/api/v1/search?q=sample&status=reviewed",
+        "/api/v1/search?q=sample&type=post",
+        "/api/v1/items?q=sample",
+        "/api/v1/categories/Uncategorized?subreddit=examplelinks",
+        "/api/v1/filters?kind=post",
+    ],
+)
+def test_a_filter_the_route_does_not_apply_is_refused(client, vault, path):
+    r = client.get(path)
+    assert r.status_code == 400 and set(r.json()) == {"error"}
