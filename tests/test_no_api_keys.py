@@ -8,7 +8,6 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
-
 from webapp import auth, store, views
 from webapp.app import create_app
 from webapp.store import SCHEMA

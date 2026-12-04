@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 from fieldkit import api, runs
-
 from webapp import store
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phone"
