@@ -2,6 +2,8 @@
 fastapi==0.165.0
 uvicorn==0.55.0
 jinja2==3.1.6
+# shortcut: opentelemetry-api 1.46.0 breaks fastapi 0.165 at start-up; drop when fastapi follows
+opentelemetry-api<1.46
 python-multipart==0.0.34
 # Signs the session cookie that carries the OAuth state
 itsdangerous==2.2.0
