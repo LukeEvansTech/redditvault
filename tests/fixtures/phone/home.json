@@ -4,11 +4,17 @@
     "label": "u/testuser"
   },
   "connect_text": null,
+  "connect_title": null,
+  "connect_first_text": null,
   "syncing": false,
   "syncing_label": null,
   "sync_action": "Sync now",
   "last_sync_at": "2026-01-05T06:00:00Z",
   "last_sync_label": null,
+  "last_sync_tone": "ok",
+  "labels": {
+    "last_sync": "synced"
+  },
   "last_failure_text": "The last sync failed: Token refresh failed.",
   "reconnect_text": "Reddit may need reconnecting on the website.",
   "items": 3,

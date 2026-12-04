@@ -3,6 +3,8 @@
     {
       "id": "ex1",
       "kind": "post",
+      "kind_label": "post",
+      "kind_tone": "plain",
       "subreddit": "examplehomelab",
       "subreddit_label": "r/examplehomelab",
       "category": "Self-Hosting & Homelab",
@@ -13,11 +15,21 @@
       "score": 10,
       "score_text": "10 pts",
       "permalink": "https://reddit.com/r/examplehomelab/comments/ex1/sample/",
+      "permalink_label": "Open on Reddit",
       "notes": "Check the cable ties.",
       "reviewed": false,
       "reviewed_label": null,
+      "reviewed_tone": null,
       "archived": false,
       "archived_label": null,
+      "archived_tone": null,
+      "labels": {
+        "category": "Category",
+        "score": "Score",
+        "posted": "Posted",
+        "synced": "Synced",
+        "note": "Note"
+      },
       "review_action": "Mark reviewed",
       "unsave_action": "Unsave on Reddit",
       "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."
@@ -25,6 +37,8 @@
     {
       "id": "ex2",
       "kind": "comment",
+      "kind_label": "comment",
+      "kind_tone": "plain",
       "subreddit": "examplehomelab",
       "subreddit_label": "r/examplehomelab",
       "category": "Self-Hosting & Homelab",
@@ -35,11 +49,21 @@
       "score": 11,
       "score_text": "11 pts",
       "permalink": "https://reddit.com/r/examplehomelab/comments/ex2/sample/",
+      "permalink_label": "Open on Reddit",
       "notes": null,
       "reviewed": true,
       "reviewed_label": "reviewed",
+      "reviewed_tone": "ok",
       "archived": false,
       "archived_label": null,
+      "archived_tone": null,
+      "labels": {
+        "category": "Category",
+        "score": "Score",
+        "posted": "Posted",
+        "synced": "Synced",
+        "note": "Note"
+      },
       "review_action": "Mark unreviewed",
       "unsave_action": "Unsave on Reddit",
       "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."
@@ -47,6 +71,8 @@
     {
       "id": "ex3",
       "kind": "post",
+      "kind_label": "post",
+      "kind_tone": "plain",
       "subreddit": "examplelinks",
       "subreddit_label": "r/examplelinks",
       "category": "Uncategorized",
@@ -57,11 +83,21 @@
       "score": 12,
       "score_text": "12 pts",
       "permalink": "https://reddit.com/r/examplelinks/comments/ex3/sample/",
+      "permalink_label": "Open on Reddit",
       "notes": null,
       "reviewed": false,
       "reviewed_label": null,
+      "reviewed_tone": null,
       "archived": false,
       "archived_label": null,
+      "archived_tone": null,
+      "labels": {
+        "category": "Category",
+        "score": "Score",
+        "posted": "Posted",
+        "synced": "Synced",
+        "note": "Note"
+      },
       "review_action": "Mark reviewed",
       "unsave_action": "Unsave on Reddit",
       "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."

@@ -1,11 +1,17 @@
 {
   "account": null,
   "connect_text": "Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. Connect the account to start.",
+  "connect_title": "Connect Reddit",
+  "connect_first_text": "Connect Reddit on the website first.",
   "syncing": false,
   "syncing_label": null,
   "sync_action": null,
   "last_sync_at": null,
   "last_sync_label": null,
+  "last_sync_tone": null,
+  "labels": {
+    "last_sync": "synced"
+  },
   "last_failure_text": null,
   "reconnect_text": null,
   "items": 0,

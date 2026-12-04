@@ -8,6 +8,27 @@ ARCHIVED = {"0": "Hide archived", "1": "Show archived"}
 
 REVIEWED_BADGE = "reviewed"
 ARCHIVED_BADGE = "archived"
+# Badge tones are the design's badge classes; "plain" is a badge with no tone class.
+KIND_TONE = "plain"
+REVIEWED_TONE = "ok"
+ARCHIVED_TONE = "warn"
+OPEN = "Open on Reddit"
+ITEM_LABELS = {
+    "category": "Category",
+    "score": "Score",
+    "posted": "Posted",
+    "synced": "Synced",
+    "note": "Note",
+}
+FILTER_LABELS = {
+    "subreddit": "Subreddit",
+    "type": "Type",
+    "status": "Status",
+    "archived": "Archived",
+    "search": "Search",
+    "search_hint": "Title, text or subreddit",
+    "category_search": "Search in category",
+}
 MARK_REVIEWED = "Mark reviewed"
 MARK_UNREVIEWED = "Mark unreviewed"
 UNSAVE = "Unsave on Reddit"
@@ -25,7 +46,9 @@ CONNECT = (
     "Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. "
     "Connect the account to start."
 )
+CONNECT_TITLE = "Connect Reddit"
 CONNECT_FIRST = "Connect Reddit on the website first."
+LAST_SYNC = "synced"
 RECONNECT = "Reddit may need reconnecting on the website."
 
 NO_ITEM = "No such item."
@@ -97,6 +120,16 @@ def excerpt(item) -> str | None:
     if own and len(own) > EXCERPT:
         return own[:EXCERPT] + "…"
     return text(item)
+
+
+def sync_tone(synced) -> str:
+    """The dot beside the last sync: ok once a sync has finished."""
+    return "ok" if synced else "warn"
+
+
+def kind(item) -> str:
+    """The kind badge's word: the stored value, as the pages show it."""
+    return str(item.item_type)
 
 
 def points(item) -> str:

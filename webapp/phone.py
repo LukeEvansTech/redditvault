@@ -49,6 +49,15 @@ def _archived(request: Request) -> bool:
     return _choice(request, "archived", words.ARCHIVED, "0") == "1"
 
 
+def _subreddit(request: Request, user: store.User) -> str | None:
+    sub = request.query_params.get("subreddit") or None
+    if sub is not None and sub not in {
+        s["name"] for s in store.subreddit_counts(user.id, True)
+    }:
+        raise api.Problem(400, "subreddit must be one the vault holds")
+    return sub
+
+
 def _query(request: Request, required: bool) -> str:
     text = request.query_params.get("q", "").strip()
     if len(text) > MAX_QUERY or (required and not text):
@@ -62,6 +71,8 @@ def card(item: Any, full: bool = False) -> dict[str, Any]:
     out = {
         "id": item.reddit_id,
         "kind": item.item_type,
+        "kind_label": words.kind(item),
+        "kind_tone": words.KIND_TONE,
         "subreddit": item.subreddit,
         "subreddit_label": f"r/{item.subreddit}",
         "category": item.category,
@@ -72,11 +83,15 @@ def card(item: Any, full: bool = False) -> dict[str, Any]:
         "score": item.score,
         "score_text": words.points(item),
         "permalink": item.permalink,
+        "permalink_label": words.OPEN,
         "notes": item.notes or None,
         "reviewed": bool(item.reviewed),
         "reviewed_label": words.REVIEWED_BADGE if item.reviewed else None,
+        "reviewed_tone": words.REVIEWED_TONE if item.reviewed else None,
         "archived": archived,
         "archived_label": words.ARCHIVED_BADGE if archived else None,
+        "archived_tone": words.ARCHIVED_TONE if archived else None,
+        "labels": words.ITEM_LABELS,
         "review_action": words.review_action(item),
         "unsave_action": None if archived else words.UNSAVE,
         "unsave_ask": None if archived else words.UNSAVE_ASK,
@@ -105,11 +120,15 @@ def home() -> dict[str, Any]:
             {"username": user.username, "label": f"u/{user.username}"} if user else None
         ),
         "connect_text": None if user else words.CONNECT,
+        "connect_title": None if user else words.CONNECT_TITLE,
+        "connect_first_text": None if user else words.CONNECT_FIRST,
         "syncing": syncing,
         "syncing_label": words.SYNCING if syncing else None,
         "sync_action": words.SYNC_NOW if user and not syncing else None,
         "last_sync_at": _iso(synced),
         "last_sync_label": words.NEVER if user and not synced else None,
+        "last_sync_tone": words.sync_tone(synced) if user else None,
+        "labels": {"last_sync": words.LAST_SYNC},
         "last_failure_text": words.failure(failed["error"]) if failed else None,
         "reconnect_text": words.RECONNECT if failed and failed["reconnect"] else None,
         "items": counts["items"],
@@ -140,23 +159,25 @@ def filters(request: Request) -> dict[str, Any]:
         "statuses": [{"value": k, "label": v} for k, v in words.STATUSES.items()],
         "archived": [{"value": k, "label": v} for k, v in words.ARCHIVED.items()],
         "defaults": {"kind": "all", "status": "all", "archived": "0"},
+        "labels": words.FILTER_LABELS,
     }
 
 
 @router.get("/items")
 def items(request: Request) -> dict[str, Any]:
-    """The home list, newest first: one subreddit or all of them."""
+    """The home list, newest first: one subreddit or all, and the category page's type and
+    status filters."""
     user, archived = _owner(), _archived(request)
-    sub = request.query_params.get("subreddit") or None
-    if sub is not None and sub not in {
-        s["name"] for s in store.subreddit_counts(user.id, True)
-    }:
-        raise api.Problem(400, "subreddit must be one the vault holds")
+    sub = _subreddit(request, user)
+    kind = _choice(request, "kind", words.KINDS, "all")
+    status = _choice(request, "status", words.STATUSES, "all")
     page = api.page_number(request)
-    found = store.items_page(user.id, sub, page, api.PER_PAGE, archived)
+    found = store.items_page(user.id, sub, page, api.PER_PAGE, archived, kind, status)
     out = api.paged([card(i) for i in found.items], page, found.total, api.PER_PAGE)
     out["count_text"] = words.items_text(found.total, archived)
-    out["empty_text"] = None if found.total else words.nothing_saved(archived)
+    filtered = (kind, status) != ("all", "all")
+    empty = words.NO_MATCH if filtered else words.nothing_saved(archived)
+    out["empty_text"] = None if found.total else empty
     return out
 
 
@@ -194,12 +215,13 @@ def category(name: str, request: Request) -> dict[str, Any]:
 
 @router.get("/search")
 def search(request: Request) -> dict[str, Any]:
-    """Search titles, text and subreddits, newest first."""
+    """Search titles, text and subreddits, newest first; optionally in one subreddit."""
     user, archived = _owner(), _archived(request)
     text = _query(request, required=True)
+    sub = _subreddit(request, user)
     page = api.page_number(request)
     total, rows = store.search_items(
-        user.id, text, api.PER_PAGE, archived, (page - 1) * api.PER_PAGE
+        user.id, text, api.PER_PAGE, archived, (page - 1) * api.PER_PAGE, sub
     )
     out = api.paged([card(i) for i in rows], page, total, api.PER_PAGE)
     out["count_text"] = words.search_text(total, text)

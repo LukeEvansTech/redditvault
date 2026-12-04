@@ -1,13 +1,13 @@
 {% macro entry(item, here, show_archived=false) -%}
 <li>
   <div class="tags small">
-    <span class="badge">{{ item.item_type }}</span>
+    <span class="badge">{{ words.kind(item) }}</span>
     <a href="/?subreddit={{ item.subreddit | urlencode }}{{ '&archived=1' if show_archived }}">r/{{ item.subreddit }}</a>
     {% if item.category %}<a href="/category/{{ item.category | urlencode }}{{ '?archived=1' if show_archived }}">{{ item.category }}</a>{% endif %}
     <span class="num">{{ item.created_utc.strftime('%Y-%m-%d') }}</span>
     <span class="num">{{ words.points(item) }}</span>
-    {% if item.reviewed %}<span class="badge ok">{{ words.REVIEWED_BADGE }}</span>{% endif %}
-    {% if item.archived %}<span class="badge warn">{{ words.ARCHIVED_BADGE }}</span>{% endif %}
+    {% if item.reviewed %}<span class="badge {{ words.REVIEWED_TONE }}">{{ words.REVIEWED_BADGE }}</span>{% endif %}
+    {% if item.archived %}<span class="badge {{ words.ARCHIVED_TONE }}">{{ words.ARCHIVED_BADGE }}</span>{% endif %}
   </div>
   <a class="title" href="{{ item.permalink }}" target="_blank" rel="noopener noreferrer">{{ words.title(item) }}</a>
   {% set text = words.excerpt(item) %}

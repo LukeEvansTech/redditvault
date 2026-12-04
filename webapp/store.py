@@ -476,12 +476,27 @@ def _live(archived: bool) -> str:
     return "" if archived else " AND coalesce(archived, 0) = 0"
 
 
-def items_page(
+def _kind_status(item_type: str, status: str) -> tuple[str, list[Any]]:
+    """The type and review-status filters as SQL; "all" adds nothing."""
+    where, args = "", []
+    if item_type != "all":
+        where += " AND item_type = ?"
+        args.append(item_type)
+    if status == "reviewed":
+        where += " AND reviewed = 1"
+    elif status == "unreviewed":
+        where += " AND reviewed = 0"
+    return where, args
+
+
+def items_page(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     user_id: int,
     subreddit: str | None,
     page: int,
     per_page: int,
     archived: bool = False,
+    item_type: str = "all",
+    status: str = "all",
 ) -> Page:
     """Newest first. A page below 1 is page 1, and one past the end is empty."""
     page = max(page, 1)
@@ -490,6 +505,9 @@ def items_page(
     if subreddit:
         where += " AND subreddit = ?"
         args.append(subreddit)
+    more, more_args = _kind_status(item_type, status)
+    where += more
+    args += more_args
     db = get_db()
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
@@ -533,14 +551,8 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     """Everything in a category: (total ignoring filters, filtered items, its subreddits)."""
     db = get_db()
     base, args = "user_id = ? AND category = ?" + _live(archived), [user_id, name]
-    where, found = base, list(args)
-    if item_type != "all":
-        where += " AND item_type = ?"
-        found.append(item_type)
-    if status == "reviewed":
-        where += " AND reviewed = 1"
-    elif status == "unreviewed":
-        where += " AND reviewed = 0"
+    extra = _kind_status(item_type, status)
+    where, found = base + extra[0], args + extra[1]
     if text:
         where += f" AND {_SEARCH}"
         found += [f"%{text}%"] * 4
@@ -553,12 +565,20 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
 
 
 def search_items(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    user_id: int, text: str, limit: int = 100, archived: bool = False, offset: int = 0
+    user_id: int,
+    text: str,
+    limit: int = 100,
+    archived: bool = False,
+    offset: int = 0,
+    subreddit: str | None = None,
 ) -> tuple[int, list[Record]]:
     """Items matching ``text`` in title, body, selftext or subreddit: (all matches, first few)."""
     db = get_db()
     where = f"user_id = ? AND {_SEARCH}{_live(archived)}"
-    args = [user_id] + [f"%{text}%"] * 4
+    args: list[Any] = [user_id] + [f"%{text}%"] * 4
+    if subreddit:
+        where += " AND subreddit = ?"
+        args.append(subreddit)
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
         f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ? OFFSET ?",

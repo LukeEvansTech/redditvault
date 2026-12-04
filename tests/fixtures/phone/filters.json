@@ -67,5 +67,14 @@
     "kind": "all",
     "status": "all",
     "archived": "0"
+  },
+  "labels": {
+    "subreddit": "Subreddit",
+    "type": "Type",
+    "status": "Status",
+    "archived": "Archived",
+    "search": "Search",
+    "search_hint": "Title, text or subreddit",
+    "category_search": "Search in category"
   }
 }

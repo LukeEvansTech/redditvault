@@ -7,8 +7,8 @@
 <p class="notice error" role="alert">{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">Reconnect Reddit</a>.{% endif %}</p>
 {% endif %}
 <form class="panel filters" method="get" action="/search">
-  <label class="field grow"><span>Search</span>
-    <input class="input" type="search" name="q" placeholder="Title, text or subreddit"></label>
+  <label class="field grow"><span>{{ words.FILTER_LABELS.search }}</span>
+    <input class="input" type="search" name="q" placeholder="{{ words.FILTER_LABELS.search_hint }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Search</button>
   {{ archive_toggle(show_archived, href) }}

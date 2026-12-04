@@ -109,6 +109,8 @@ def _same(name: str, got: dict) -> None:
             "/api/v1/categories/Self-Hosting%20%26%20Homelab?kind=post&q=rack",
         ),
         ("search", "/api/v1/search?q=SAMPLE"),
+        ("items-filtered", "/api/v1/items?kind=post&status=unreviewed"),
+        ("search-subreddit", "/api/v1/search?q=sample&subreddit=examplelinks"),
         ("item", "/api/v1/items/ex1"),
         ("item-link", "/api/v1/items/ex3"),
     ],
@@ -122,10 +124,9 @@ def test_answers_match_fixtures(client, vault, name, path):
 def test_home_before_reddit_is_connected(client):
     _same("home-unconnected", client.get("/api/v1/home").json())
     r = client.get("/api/v1/items")
-    assert (r.status_code, r.json()) == (
-        422,
-        {"error": "Connect Reddit on the website first."},
-    )
+    assert r.status_code == 422
+    _same("refused-unconnected", r.json())
+    assert r.json()["error"] == client.get("/api/v1/home").json()["connect_first_text"]
 
 
 def test_paging(client, vault, monkeypatch):
@@ -176,6 +177,15 @@ def test_bad_page_is_400(client, vault, path, page):
         ("/api/v1/search?q=%20", "q must be 1 to 200 characters"),
         ("/api/v1/search?q=" + "x" * 201, "q must be 1 to 200 characters"),
         ("/api/v1/filters?archived=yes", "archived must be one of: 0, 1"),
+        ("/api/v1/items?kind=video", "kind must be one of: all, post, comment"),
+        (
+            "/api/v1/items?status=maybe",
+            "status must be one of: all, unreviewed, reviewed",
+        ),
+        (
+            "/api/v1/search?q=a&subreddit=nowhere",
+            "subreddit must be one the vault holds",
+        ),
     ],
 )
 def test_unknown_filter_values_are_400(client, vault, path, error):
@@ -256,12 +266,11 @@ def test_sync_now(app, client, vault, reddit_server):
     with runs.only(app.state.db) as mine:
         assert mine
         r = client.post("/api/v1/sync")
-        assert (r.status_code, r.json()) == (
-            422,
-            {"error": "A sync is already running."},
-        )
+        assert r.status_code == 422
+        _same("sync-refused", r.json())
     r = client.post("/api/v1/sync")
-    assert (r.status_code, r.json()) == (202, {"message": "Sync started."})
+    assert r.status_code == 202
+    _same("sync-started", r.json())
 
 
 @pytest.mark.parametrize(
@@ -293,3 +302,23 @@ def test_pages_use_the_same_words(client, vault):
     cat = client.get("/category/Self-Hosting%20%26%20Homelab?type=post").text
     assert "1 of 2 items shown" in cat and ">Comments</option>" in cat
     assert "3 results for “sample”" in client.get("/search?q=sample").text
+    assert '<span class="badge">post</span>' in home  # kind_label, kind_tone "plain"
+    assert '<span class="badge ok">reviewed</span>' in home  # reviewed_tone
+    assert '<i class="dot ok"></i>u/testuser · synced' in home  # last_sync_tone, labels
+    assert (
+        "<span>Search</span>" in home
+        and 'placeholder="Title, text or subreddit"' in home
+    )
+    assert "<span>Type</span>" in cat and "<span>Status</span>" in cat
+    assert "<span>Search in category</span>" in cat
+    archived = client.get("/?archived=1").text
+    assert '<span class="badge warn">archived</span>' in archived  # archived_tone
+    assert ">Hide archived</a>" in archived and ">Show archived</a>" in home
+
+
+def test_connect_page_uses_the_same_words(client):
+    page = client.get("/").text
+    assert "<h1>Connect Reddit</h1>" in page
+    home = client.get("/api/v1/home").json()
+    assert home["connect_title"] == "Connect Reddit"
+    assert home["connect_text"] in page

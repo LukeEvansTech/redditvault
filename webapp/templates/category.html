@@ -7,15 +7,15 @@
 <p class="muted">{{ words.category_text(items | length, total) }}</p>
 
 <form class="panel filters" method="get">
-  <label class="field"><span>Type</span>
+  <label class="field"><span>{{ words.FILTER_LABELS.type }}</span>
     <select class="input" name="type">
       {% for value, label in words.KINDS.items() %}<option value="{{ value }}" {{ 'selected' if filter_type == value }}>{{ label }}</option>{% endfor %}
     </select></label>
-  <label class="field"><span>Status</span>
+  <label class="field"><span>{{ words.FILTER_LABELS.status }}</span>
     <select class="input" name="status">
       {% for value, label in words.STATUSES.items() %}<option value="{{ value }}" {{ 'selected' if filter_status == value }}>{{ label }}</option>{% endfor %}
     </select></label>
-  <label class="field grow"><span>Search in category</span>
+  <label class="field grow"><span>{{ words.FILTER_LABELS.category_search }}</span>
     <input class="input" type="search" name="q" value="{{ search }}"></label>
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   <button class="btn" type="submit">Filter</button>
