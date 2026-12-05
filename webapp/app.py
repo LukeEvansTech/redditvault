@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
-from fieldkit import api, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, clients, design, guard, metrics, pages, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, phone, runtime, store, sync, views
@@ -96,7 +96,9 @@ def create_app(config_class=Config) -> VaultApp:
     @app.get("/metrics")
     def prometheus_metrics():
         body = metrics.render(
-            "redditvault", runs.last_success(open_ledger()), item_counts()
+            "redditvault",
+            runs.last_success(open_ledger()),
+            {**clients.gauges(), **item_counts()},
         )
         return PlainTextResponse(
             body, media_type="text/plain; version=0.0.4; charset=utf-8"

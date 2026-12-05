@@ -2,7 +2,7 @@
 
 # pylint: disable=redefined-outer-name,unused-argument  # pytest fixtures are injected by name
 
-from fieldkit import runs
+from fieldkit import clients, runs
 from webapp.app import create_app
 from webapp.ledger import open_ledger
 
@@ -48,3 +48,16 @@ def test_metrics_gauges_and_last_success(app, saved_item, client):
     assert "redditvault_saved_items 1\n" in text
     assert "redditvault_unreviewed 1\n" in text
     assert "redditvault_last_success_timestamp_seconds 0\n" not in text
+
+
+def test_metrics_count_phone_versions_and_not_browsers(client):
+    """A phone's call to /api/v1 shows on /metrics by version; a browser's does not."""
+    clients.reset()  # the counts live in the process, so other tests' calls would show
+    client.get("/api/v1/home", headers={"User-Agent": "Mozilla/5.0 (iPhone)"})
+    assert "phone_" not in client.get("/metrics").text
+    client.get("/api/v1/home", headers={"User-Agent": "Redditvault/0.2.3 (10; iOS 26.1)"})
+    text = client.get("/metrics").text
+    labels = '{version="0.2.3",build="10",os="26.1"}'
+    assert f"redditvault_phone_requests_total{labels} 1\n" in text
+    assert f"redditvault_phone_last_seen_timestamp_seconds{labels} " in text
+    clients.reset()
