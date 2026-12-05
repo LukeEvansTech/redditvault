@@ -12,7 +12,7 @@
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 {% if query %}
-<p class="muted">{{ words.search_text(total, query, sep=true) }}{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
+<p class="muted">{{ words.search_text(total, query) }}{% if total > items | length %}, first <span class="num">{{ items | length }}</span> shown{% endif %}</p>
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
