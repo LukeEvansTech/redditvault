@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
-from fieldkit import api, design, guard, metrics, runs, scheduler
+from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, phone, runtime, store, sync, views
@@ -82,6 +82,7 @@ def create_app(config_class=Config) -> VaultApp:
     # The session only carries the short OAuth state and queued notices.
     app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
     design.mount(app)
+    pages.errors(app, views.templates, version=os.environ.get("APP_VERSION", "dev"))
 
     app.include_router(auth.router)
     app.include_router(views.router)

@@ -80,3 +80,25 @@ def test_with_no_host_configured_only_this_machine_is_answered(config, user):
     client = TestClient(app, follow_redirects=False)
     assert client.get("/", headers=EVIL).status_code == 400
     assert client.get("/", headers={"Host": "localhost:8000"}).status_code == 200
+
+
+HTML = {"Accept": "text/html"}
+
+
+def test_a_missing_page_gets_the_shared_not_found_page(client, user):
+    resp = client.get("/no/such/page", headers=HTML)
+    assert resp.status_code == 404
+    assert "Page not found" in resp.text
+    assert 'href="/design/app.css' in resp.text
+
+
+def test_a_missing_api_path_still_answers_json(client, user):
+    resp = client.get("/api/v1/no-such-thing", headers=HTML)
+    assert resp.status_code == 404
+    assert resp.headers["content-type"].startswith("application/json")
+
+
+def test_the_not_found_page_refuses_an_unknown_host(client, user):
+    resp = client.get("/no/such/page", headers=EVIL | HTML)
+    assert resp.status_code == 400
+    assert "Page not found" not in resp.text
