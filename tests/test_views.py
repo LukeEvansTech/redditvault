@@ -95,6 +95,30 @@ def test_category_page(client, saved_item):
     assert "Test Post Title" not in other.text
 
 
+def test_unknown_category_is_not_found(client, saved_item):
+    resp = client.get("/category/Nope", headers={"Accept": "text/html"})
+    assert resp.status_code == 404
+    assert "Category not found." in resp.text
+    assert '<a class="btn" href="/">Open Saved</a>' in resp.text
+
+
+def test_category_with_every_item_archived_still_opens(client, user, saved_item):
+    store.set_state(user.id, saved_item.reddit_id, {"archived": True})
+    assert client.get("/category/Self-Hosting%20%26%20Homelab").status_code == 200
+
+
+def test_home_category_chips_link_and_count(client, user, saved_item):
+    for i in range(1200):
+        store.insert_item(**_fields(user, f"t{i}"))
+    html = client.get("/").text
+    assert (
+        '<a class="chip" href="/category/Tech">Tech <span class="muted num">1,200</span></a>'
+        in html
+    )
+    assert 'href="/category/Tech?archived=1"' in client.get("/?archived=1").text
+    assert "1,200 results for “title t”" in client.get("/search?q=title%20t").text
+
+
 def test_category_without_an_account_goes_home(client):
     assert client.get("/category/test").status_code == 302
 
