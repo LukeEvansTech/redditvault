@@ -55,7 +55,9 @@ def test_metrics_count_phone_versions_and_not_browsers(client):
     clients.reset()  # the counts live in the process, so other tests' calls would show
     client.get("/api/v1/home", headers={"User-Agent": "Mozilla/5.0 (iPhone)"})
     assert "phone_" not in client.get("/metrics").text
-    client.get("/api/v1/home", headers={"User-Agent": "Redditvault/0.2.3 (10; iOS 26.1)"})
+    client.get(
+        "/api/v1/home", headers={"User-Agent": "Redditvault/0.2.3 (10; iOS 26.1)"}
+    )
     text = client.get("/metrics").text
     labels = '{version="0.2.3",build="10",os="26.1"}'
     assert f"redditvault_phone_requests_total{labels} 1\n" in text
