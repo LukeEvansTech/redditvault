@@ -155,7 +155,7 @@ def test_bad_page_is_400(client, vault, path, page):
     r = client.get(f"{path}{sep}page={page}")
     assert (r.status_code, r.json()) == (
         400,
-        {"error": "page must be a whole number from 1"},
+        {"error": "Page must be a whole number from 1."},
     )
 
 
