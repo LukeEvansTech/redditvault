@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from fieldkit import api, runs
-from webapp import store
+from webapp import store, words
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phone"
 SECRETS = (
@@ -349,3 +349,7 @@ def test_a_row_with_no_reviewed_value_counts_as_unreviewed(client, vault, app):
 def test_a_filter_the_route_does_not_apply_is_refused(client, vault, path):
     r = client.get(path)
     assert r.status_code == 400 and set(r.json()) == {"error"}
+
+
+def test_search_count_groups_thousands():
+    assert words.search_text(1234, "nas") == "1,234 results for “nas”"

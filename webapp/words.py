@@ -73,9 +73,9 @@ def category_text(shown: int, total: int) -> str:
     return f"{count(shown, sep=True)} of {count(total, 'item', sep=True)}"
 
 
-def search_text(n: int, query: str, sep: bool = False) -> str:
-    """A search's count. The page groups thousands; the phone's JSON is kept as it was."""
-    return f"{count(n, 'result', sep=sep)} for “{query}”"
+def search_text(n: int, query: str) -> str:
+    """A search's count, the same words on the page and the phone."""
+    return f"{count(n, 'result', sep=True)} for “{query}”"
 
 
 def nothing_saved(archived: bool) -> str:
