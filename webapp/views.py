@@ -12,7 +12,7 @@ from fieldkit import guard, pages
 
 from . import store, words
 from .auth import flash
-from .sync import start_sync, sync_running, unsave_user_item
+from .sync import sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(guard.same_origin)])
 PER_PAGE = 20
@@ -38,19 +38,23 @@ def back(target: str) -> str:
     return target if ok else "/"
 
 
-def render(request: Request, template: str, nav: str, **ctx):
-    """One page on the shared base; queued notices show once."""
+def notices(request: Request) -> list[tuple[str, str]]:
+    """The queued notices, once."""
     # The shared notices colour ok, warn and bad; a queued "error" is bad.
-    notices = [
+    return [
         ("bad" if kind == "error" else kind, text)
         for kind, text in request.session.pop("flash", [])
     ]
+
+
+def render(request: Request, template: str, nav: str, **ctx):
+    """One page on the shared base; queued notices show once."""
     user = store.find_user()
     context = {
         "nav": nav,
         "user": user,
         "syncing": sync_running(),
-        "notices": notices,
+        "notices": notices(request),
         "version": os.environ.get("APP_VERSION", "dev"),
         # The shared links refuse a path with spaces, which a category name can have.
         "path": quote(request.url.path),
@@ -61,7 +65,9 @@ def render(request: Request, template: str, nav: str, **ctx):
 
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-pages.register(templates.env, "redditvault", [("saved", "Saved", "/")])
+pages.register(
+    templates.env, "redditvault", [("saved", "Saved", "/"), ("runs", "Runs", "/runs")]
+)
 templates.env.globals["words"] = words
 
 
@@ -198,16 +204,3 @@ def unsave(
     else:
         flash(request, words.UNSAVED, "ok")
     return RedirectResponse(back(next), status_code=303)
-
-
-@router.post("/sync")
-def sync(request: Request):
-    """Sync now: the same incremental sync the daily job runs, started in the background."""
-    user = _owner()
-    if start_sync(user):
-        flash(
-            request, f"{words.SYNC_STARTED} This page updates when it finishes.", "ok"
-        )
-    else:
-        flash(request, words.SYNC_RUNNING, "info")
-    return RedirectResponse("/", status_code=303)

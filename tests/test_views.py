@@ -215,7 +215,7 @@ def test_unsave_from_another_origin_is_refused(client, user, saved_item):
 @pytest.mark.parametrize(
     "path,method",
     [
-        ("/sync", "post"),
+        ("/runs/now", "post"),
         ("/item/abc123/review", "post"),
         ("/item/abc123/unsave", "post"),
     ],

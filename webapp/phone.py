@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 
 from . import store, words
 from .categories import get_all_categories
-from .sync import start_sync, sync_running, unsave_user_item
+from .sync import start, sync_running, unsave_user_item
 from .views import last_failure
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(guard.same_origin)])
@@ -287,6 +287,7 @@ def unsave(item_id: str, body: Seen) -> dict[str, Any]:
 @router.post("/sync", status_code=202)
 def sync_now() -> Any:
     """Sync now: the page's button. Refused while a sync runs."""
-    if not start_sync(_owner()):
+    _owner()
+    if start() is False:
         return api.problem(422, words.SYNC_RUNNING)
     return JSONResponse({"message": words.SYNC_STARTED}, status_code=202)

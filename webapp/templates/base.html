@@ -2,7 +2,7 @@
 {% block action %}
 {% if user %}
 <div class="acts">
-  {% if not syncing %}<form method="post" action="/sync"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>{% endif %}
+  {% if not syncing %}<form method="post" action="/runs/now"><button class="btn" type="submit">{{ words.SYNC_NOW }}</button></form>{% endif %}
   <a class="btn" href="/auth/login">{{ words.RECONNECT_LINK }}</a>
 </div>
 {% endif %}

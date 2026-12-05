@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 from fieldkit import api, clients, design, guard, metrics, pages, runs, scheduler
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, phone, runtime, store, sync, views
+from . import auth, phone, runtime, store, sync, views, words
 from .config import Config
 from .ledger import open_ledger
 from .store import item_counts, open_db
@@ -40,10 +40,9 @@ def _start_schedule(settings: dict):
     expr, tz = settings["SYNC_SCHEDULE"], settings["SYNC_TIMEZONE"]
     ledger = open_ledger()
     handle = scheduler.start(expr, tz, sync.scheduled_sync, "sync")
-    user = store.find_user()
-    if user and scheduler.missed(expr, tz, runs.last_started(ledger)):
+    if store.find_user() and scheduler.missed(expr, tz, runs.last_started(ledger)):
         log.info("Catching up the sync a restart cost")
-        sync.start_sync(user, "start")
+        sync.start("start")
     return handle
 
 
@@ -87,6 +86,27 @@ def create_app(config_class=Config) -> VaultApp:
     app.include_router(auth.router)
     app.include_router(views.router)
     app.include_router(phone.router)
+
+    def runs_context(request):
+        return {
+            "nav": "runs",
+            "notices": views.notices(request),
+            "version": os.environ.get("APP_VERSION", "dev"),
+            "run_codes": {sync.NOT_CONNECTED: ("warn", words.NOT_CONNECTED)},
+        }
+
+    pages.runs_page(
+        app,
+        views.templates,
+        db=runtime.db,
+        items=("item", "items"),
+        schedule=(
+            settings["SYNC_SCHEDULE"] if settings.get("SCHEDULER", False) else None
+        ),
+        tz=settings.get("SYNC_TIMEZONE", "UTC"),
+        context=runs_context,
+    )
+    pages.run_now(app, start=sync.start)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     @app.get("/health")
