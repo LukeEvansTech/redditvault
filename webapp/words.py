@@ -68,8 +68,9 @@ def items_text(n: int, archived: bool) -> str:
 
 
 def category_text(shown: int, total: int) -> str:
-    """A category's count: what the filters let through of all it holds."""
-    return f"{shown} of {total} items shown"
+    """A category's count: what the filters let through of all it holds.
+    The page's heading and the phone both show it."""
+    return f"{count(shown, sep=True)} of {count(total, 'item', sep=True)}"
 
 
 def search_text(n: int, query: str) -> str:

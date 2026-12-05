@@ -3,7 +3,7 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}Search{% endblock %}
 {% block main %}
-<p><a href="/">Back to saved</a></p>
+{{ fkp.page_head("Search", level=1, crumbs=[("Saved", "/"), ("Search", "")]) }}
 <form class="panel filters" method="get" action="/search">
   {{ fkp.text("q", words.FILTER_LABELS.search, query, "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}

@@ -85,7 +85,7 @@ def index(
         last_failure=last_failure(),
         categories=store.category_counts(user.id, show),
         subreddits=[  # (value, label) for the shared filter links: the 30 biggest
-            (s["name"], f"r/{s['name']} {s['count']}")
+            (s["name"], f"r/{s['name']} {pages.count(s['count'], sep=True)}")
             for s in store.subreddit_counts(user.id, show)[:30]
         ],
         items=found.items,

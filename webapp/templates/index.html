@@ -4,6 +4,7 @@
 {% block title %}{{ 'r/' ~ current_subreddit if current_subreddit else 'Saved' }}{% endblock %}
 {% block head %}{% if syncing %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
+{{ fkp.page_head(self.title(), level=1) }}
 {% if last_failure %}
 {% set said %}{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">{{ words.RECONNECT_LINK }}</a>.{% endif %}{% endset %}
 {{ fkp.notices([("bad", said)]) }}
@@ -17,10 +18,10 @@
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
 <section class="panel" aria-labelledby="cats">
-  <header><h2 id="cats">Categories</h2></header>
+  {{ fkp.panel_head("Categories", id="cats") }}
   {% if categories %}
   <div class="pad"><ul class="chips">
-    {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ c.count }}</b></a></li>{% endfor %}
+    {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ fkp.count(c.count, sep=true) }}</b></a></li>{% endfor %}
   </ul></div>
   {% else %}{{ fkp.empty(text=words.NO_CATEGORIES) }}{% endif %}
 </section>

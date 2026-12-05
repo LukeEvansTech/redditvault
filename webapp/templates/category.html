@@ -3,8 +3,8 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
-<p><a href="/">Back to saved</a></p>
-{{ fkp.page_head(name, items | length, "item", total=total) }}
+{{ fkp.page_head(name, words.category_text(items | length, total), level=1,
+  crumbs=[("Saved", "/"), (name, "")]) }}
 
 <form class="panel filters" method="get">
   {{ fkp.select("type", words.FILTER_LABELS.type, words.KINDS.items(), filter_type) }}
