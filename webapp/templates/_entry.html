@@ -23,14 +23,13 @@
     </form>
   </div>
   {% if not item.archived %}
-  <details class="fold">
-    <summary>Unsave</summary>
-    <form class="body stack" method="post" action="/item/{{ item.reddit_id }}/unsave">
+  {% call fkp.fold("Unsave") %}
+    <form class="stack" method="post" action="/item/{{ item.reddit_id }}/unsave">
       <input type="hidden" name="next" value="{{ here }}">
       <p class="muted">{{ words.UNSAVE_ASK }}</p>
       <div><button class="btn danger" type="submit">{{ words.UNSAVE }}</button></div>
     </form>
-  </details>
+  {% endcall %}
   {% endif %}
 </li>
 {%- endmacro %}

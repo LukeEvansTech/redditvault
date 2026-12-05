@@ -89,6 +89,8 @@ def test_category_page(client, saved_item):
     resp = client.get("/category/Self-Hosting%20%26%20Homelab")
     assert resp.status_code == 200
     assert "Test Post Title" in resp.text
+    assert '<span class="chip">r/homelab</span>' in resp.text
+    assert '<details class="fold">' in resp.text and "<summary>Unsave" in resp.text
     other = client.get("/category/Self-Hosting%20%26%20Homelab?type=comment")
     assert "Test Post Title" not in other.text
 
@@ -140,6 +142,15 @@ def test_forms_never_redirect_off_site(client, saved_item, target):
 
 def test_review_unknown_item(client, user):
     assert client.post("/item/nope/review", data={"seen": "0"}).status_code == 404
+
+
+def test_review_unknown_item_from_a_browser_gets_the_shared_page(client, user):
+    resp = client.post(
+        "/item/nope/review", data={"seen": "0"}, headers={"Accept": "text/html"}
+    )
+    assert resp.status_code == 404
+    assert "Item not found." in resp.text
+    assert 'href="/"' in resp.text and "Open Saved" in resp.text
 
 
 def test_unsave_failure_keeps_the_row_unarchived(
