@@ -16,7 +16,7 @@
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
-{% if subreddits %}<ul class="chips">{% for sub in subreddits %}<li><span class="chip">r/{{ sub }}</span></li>{% endfor %}</ul>{% endif %}
+{% if subreddits %}{{ fkp.chips(subreddits) }}{% endif %}
 
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>

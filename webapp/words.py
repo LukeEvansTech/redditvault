@@ -64,7 +64,7 @@ INCLUDING_ARCHIVED = " including archived"
 
 def items_text(n: int, archived: bool) -> str:
     """The home list's count."""
-    return count(n, "item") + (INCLUDING_ARCHIVED if archived else "")
+    return count(n, "item", sep=True) + (INCLUDING_ARCHIVED if archived else "")
 
 
 def category_text(shown: int, total: int) -> str:

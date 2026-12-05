@@ -118,7 +118,7 @@ def category(  # pylint: disable=too-many-arguments,too-many-positional-argument
         name=name,
         items=items,
         total=total,
-        subreddits=subreddits,
+        subreddits=[f"r/{s}" for s in subreddits],
         filter_type=type,
         filter_status=status,
         search=q.lower(),
@@ -166,7 +166,7 @@ def review(
     """Flip an item between reviewed and not, from the state the page showed (``seen``)."""
     done = store.set_reviewed(_owner().id, item_id, seen)
     if done is None:
-        raise HTTPException(404)
+        raise pages.not_found("Item not found", "Open Saved", "/")
     if not done:
         flash(request, words.CHANGED, "error")
     return RedirectResponse(back(next), status_code=303)
