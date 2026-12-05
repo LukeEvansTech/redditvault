@@ -83,7 +83,15 @@ def index(
         "index.html",
         "saved",
         last_failure=last_failure(),
-        categories=store.category_counts(user.id, show),
+        categories=[  # linked chips for the shared macro
+            {
+                "text": c["name"],
+                "href": f"/category/{quote(c['name'], safe='')}"
+                + ("?archived=1" if show else ""),
+                "count": c["count"],
+            }
+            for c in store.category_counts(user.id, show)
+        ],
         subreddits=[  # (value, label) for the shared filter links: the 30 biggest
             (s["name"], f"r/{s['name']} {pages.count(s['count'], sep=True)}")
             for s in store.subreddit_counts(user.id, show)[:30]
@@ -111,6 +119,11 @@ def category(  # pylint: disable=too-many-arguments,too-many-positional-argument
     total, items, subreddits = store.category_items(
         user.id, name, type, status, q.lower(), bool(archived)
     )
+    # A category whose every item is archived still exists; a name no item carries does not.
+    if not total and name not in {
+        c["name"] for c in store.category_counts(user.id, True)
+    }:
+        raise pages.not_found("Category not found", "Open Saved", "/")
     return render(
         request,
         "category.html",

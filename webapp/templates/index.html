@@ -20,9 +20,7 @@
 <section class="panel" aria-labelledby="cats">
   {{ fkp.panel_head("Categories", id="cats") }}
   {% if categories %}
-  <div class="pad"><ul class="chips">
-    {% for c in categories %}<li><a class="chip" href="/category/{{ c.name | urlencode }}{{ '?archived=1' if show_archived }}">{{ c.name }} <b class="num">{{ fkp.count(c.count, sep=true) }}</b></a></li>{% endfor %}
-  </ul></div>
+  <div class="pad">{{ fkp.chips(categories) }}</div>
   {% else %}{{ fkp.empty(text=words.NO_CATEGORIES) }}{% endif %}
 </section>
 
