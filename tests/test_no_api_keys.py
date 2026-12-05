@@ -56,7 +56,7 @@ def test_a_key_header_changes_nothing_on_kept_routes(client, user, saved_item, h
 
 @pytest.mark.parametrize(
     "path",
-    ["/sync", "/item/abc123/review", "/item/abc123/unsave"],
+    ["/runs/now", "/item/abc123/review", "/item/abc123/unsave"],
 )
 @pytest.mark.parametrize(
     "headers",
@@ -69,14 +69,16 @@ def test_every_post_route_refuses_a_cross_origin_request(
     assert store.get_item(user.id, "abc123").reviewed is False
 
 
-def test_the_post_routes_tested_are_all_the_post_routes():
+def test_the_post_routes_tested_are_all_the_post_routes(app):
+    # The routers' own routes, and the ones added on the app itself (Run now).
     posts = {
         r.path
-        for router in (views.router, auth.router)
+        for router in (views.router, auth.router, app.router)
         for r in router.routes
         if "POST" in getattr(r, "methods", ())
+        and not getattr(r, "path", "").startswith("/api/")
     }
-    assert posts == {"/sync", "/item/{item_id}/review", "/item/{item_id}/unsave"}
+    assert posts == {"/runs/now", "/item/{item_id}/review", "/item/{item_id}/unsave"}
 
 
 def test_no_page_or_static_file_names_a_removed_route(client, user, saved_item):

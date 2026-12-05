@@ -42,6 +42,7 @@ CHANGED = "This item changed since the page was loaded. Nothing was changed."
 SYNC_NOW = "Sync now"
 SYNC_STARTED = "Sync started."
 SYNC_RUNNING = "A sync is already running."
+NOT_CONNECTED = "Connect Reddit first."  # Run now with no account
 SYNCING = "Syncing now"
 NEVER = "never"
 CONNECT = (

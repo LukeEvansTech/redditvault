@@ -40,14 +40,17 @@ def _runs(app):
 
 def test_sync_now_returns_while_the_sync_runs(client, app, user):
     with held_sync() as (reading, release):
-        resp = client.post("/sync")
-        assert (resp.status_code, resp.headers["location"]) == (303, "/")
+        resp = client.post("/runs/now")
+        assert (resp.status_code, resp.headers["location"]) == (
+            303,
+            "/runs?run=started",
+        )
         assert reading.wait(5)
+        assert "Run started." in client.get(resp.headers["location"]).text
         page = client.get("/").text
-        assert "Sync started." in page
-        assert "Syncing now" in client.get("/").text
+        assert "Syncing now" in page
         assert 'http-equiv="refresh"' in page
-        assert 'action="/sync"' not in page  # no second button while it runs
+        assert 'action="/runs/now"' not in page  # no second button while it runs
         release.set()
         wait_idle(app)
     assert [(r["status"], r["trigger"]) for r in _runs(app)] == [("success", "manual")]
@@ -56,12 +59,12 @@ def test_sync_now_returns_while_the_sync_runs(client, app, user):
 
 def test_second_trigger_while_running_does_not_overlap(client, app, user):
     with held_sync() as (reading, release):
-        assert client.post("/sync").status_code == 303
+        assert client.post("/runs/now").status_code == 303
         assert reading.wait(5)
-        assert 'class="notice' in client.get("/").text
         # another click and the schedule: each finds the lock held
-        client.post("/sync")
-        assert "A sync is already running." in client.get("/").text
+        resp = client.post("/runs/now")
+        assert resp.headers["location"] == "/runs?run=busy"
+        assert "A run is already going." in client.get(resp.headers["location"]).text
         assert sync.scheduled_sync()["error"] == "Sync already in progress"
         assert sync.sync_user_items(user.id)["error"] == "Sync already in progress"
         release.set()
@@ -73,7 +76,7 @@ def test_failed_background_sync_is_a_failed_run(client, app, user):
     with patch(
         "webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("Reddit said no")
     ):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     run = _runs(app)[0]
     assert (run["status"], run["listings"], run["error"]) == (
@@ -89,7 +92,7 @@ def test_home_shows_a_failed_sync_until_a_later_one_succeeds(client, app, user):
     with patch(
         "webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("Reddit said no")
     ):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     page = client.get("/").text
     assert 'class="notice bad"' in page and "Reddit said no" in page
@@ -98,7 +101,7 @@ def test_home_shows_a_failed_sync_until_a_later_one_succeeds(client, app, user):
     with patch(
         "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
     ):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     assert "Reddit said no" not in client.get("/").text
 
@@ -108,7 +111,7 @@ def test_failed_sync_with_a_token_error_points_to_reconnect(client, app, user):
         "webapp.sync.reddit.saved_pages",
         side_effect=RedditAPIError("Token refresh failed"),
     ):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     page = client.get("/").text
     assert "Token refresh failed" in page
@@ -119,7 +122,7 @@ def test_failed_sync_notice_escapes_the_error(client, app, user):
     with patch(
         "webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("<b>no</b>")
     ):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     page = client.get("/").text
     assert "&lt;b&gt;no&lt;/b&gt;" in page and "<b>no</b>" not in page
@@ -127,7 +130,7 @@ def test_failed_sync_notice_escapes_the_error(client, app, user):
 
 def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
     with held_sync() as (reading, release):
-        client.post("/sync")
+        client.post("/runs/now")
         assert reading.wait(5)
         assert 'http-equiv="refresh"' in client.get("/").text
         assert 'http-equiv="refresh"' not in client.get("/search?q=x").text
@@ -137,7 +140,7 @@ def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
 
 def test_crashed_sync_is_a_failed_run_and_clears_the_flag(client, app, user):
     with patch("webapp.sync.reddit.saved_pages", side_effect=RuntimeError("boom")):
-        client.post("/sync")
+        client.post("/runs/now")
         wait_idle(app)
     run = _runs(app)[0]
     assert (run["status"], run["error"]) == ("failed", "Sync failed unexpectedly")

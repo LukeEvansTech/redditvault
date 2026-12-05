@@ -8,7 +8,7 @@ light and dark.
 - **Connect Reddit** - Reddit OAuth fetches the tokens; the cluster gateway
   signs you in
 - **Auto-sync** - Pulls your saved posts and comments every day at 05:30, and on
-  **Sync now**; the page shows when a sync is running
+  **Sync now**; the page shows when a sync is running, and **Runs** lists every sync
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
 - **Search** - Find anything across all your saves

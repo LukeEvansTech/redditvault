@@ -1,8 +1,6 @@
 """Reddit saved items sync service."""
 
-import contextlib
 import logging
-import threading
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -198,34 +196,24 @@ def sync_user_items(
         return _run_sync(ledger, user, full_sync, trigger)
 
 
-def start_sync(user: store.User, trigger: str = "manual") -> bool:
-    """Start an incremental sync on a background thread and return at once.
+NOT_CONNECTED = "not-connected"
 
-    The lock is taken here, before the thread starts, so a page rendered right after this
-    returns already shows the sync as running. False: another sync holds the lock.
-    """
-    ledger = open_ledger()
-    hold = contextlib.ExitStack()  # the lock outlives this call: the thread releases it
-    if not hold.enter_context(runs.only(ledger)):
-        hold.close()
-        return False
 
-    def work() -> None:
-        try:
-            _run_sync(ledger, user, False, trigger)
-        except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001
-            # The run is already recorded as failed; a ledger that cannot be written is all
-            # that reaches here.
-            log.error("Background sync crashed")
-        finally:
-            hold.close()
+def synced(user_id: int, trigger: str) -> bool:
+    """An incremental sync in this thread: False when another sync holds the lock, True when
+    this one ran (its run records whether it succeeded)."""
+    return sync_user_items(user_id, False, trigger).get("error") != ALREADY_RUNNING
 
-    try:
-        threading.Thread(target=work, name="sync", daemon=True).start()
-    except BaseException:
-        hold.close()
-        raise
-    return True
+
+def start(trigger: str = "manual") -> bool | str:
+    """Start an incremental sync of the vault's account on a background thread, as
+    ``runs.begin`` answers: True once it holds the lock, False when another sync holds it, or
+    ``not-connected`` when no account is connected. Run now, the phone, connecting and the
+    start-up catch-up all start it here; the sync takes the lock itself."""
+    user = store.find_user()
+    if user is None:
+        return NOT_CONNECTED
+    return runs.begin(open_ledger(), lambda t: synced(user.id, t), trigger)
 
 
 def scheduled_sync(trigger: str = "schedule") -> dict | None:

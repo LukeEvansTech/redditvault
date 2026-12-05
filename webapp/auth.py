@@ -76,7 +76,7 @@ def callback(request: Request):
     # sync imports this module for the token refresh: import it only when it is needed
     from . import sync  # pylint: disable=import-outside-toplevel,cyclic-import
 
-    if sync.start_sync(user, "connect"):
+    if sync.start("connect") is not False:
         flash(
             request, f"Connected u/{user.username}. Syncing your saved items now.", "ok"
         )
