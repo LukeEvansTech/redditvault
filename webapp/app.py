@@ -105,6 +105,9 @@ def create_app(config_class=Config) -> VaultApp:
         views.templates,
         db=runtime.db,
         items=("item", "items"),
+        # the page says what the top bar and the phone say: "Sync now", "Last sync"
+        noun="sync",
+        doing="Syncing",
         schedule=(
             settings["SYNC_SCHEDULE"] if settings.get("SCHEDULER", False) else None
         ),
