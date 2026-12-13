@@ -120,6 +120,10 @@ def create_app(config_class=Config) -> VaultApp:
         common.version,
         lambda: runs.last_success(runtime.db),
         item_counts,
+        # the fieldkit_* series every app in the family shares
+        db=runtime.db,
+        schedule=settings["SYNC_SCHEDULE"] if settings.get("SCHEDULER", False) else "",
+        tz=settings.get("SYNC_TIMEZONE", "UTC"),
     )
 
     # After every other route and handler: the phone's status, runs and error shape.
