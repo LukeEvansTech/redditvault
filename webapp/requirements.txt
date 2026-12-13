@@ -31,10 +31,9 @@ cryptography==51.0.1
     # via fieldkit
 fastapi==0.165.1
     # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
     #   -r requirements.in
     #   fieldkit
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.40.0
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.43.0
     # via -r requirements.in
 h11==0.16.0
     # via
@@ -56,12 +55,9 @@ idna==3.22
     #   httpx
     #   requests
 itsdangerous==2.2.0
-    # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
-    #   -r requirements.in
+    # via -r requirements.in
 jinja2==3.1.6
     # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
     #   -r requirements.in
     #   fieldkit
 markdown==3.11.4
@@ -85,9 +81,7 @@ pydantic-core==2.50.5
 python-dateutil==4.0.0
     # via croniter
 python-multipart==0.0.34
-    # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
-    #   -r requirements.in
+    # via -r requirements.in
 pyyaml==6.0.4
     # via apprise
 requests==2.34.2
@@ -111,7 +105,6 @@ typing-inspection==0.4.5
     #   pydantic
 tzdata==2026.6
     # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
     #   -r requirements.in
     #   python-dateutil
 urllib3==2.8.0
@@ -119,6 +112,4 @@ urllib3==2.8.0
     #   apprise
     #   requests
 uvicorn==0.55.0
-    # via
-    #   -c /private/tmp/claude-501/s/622360136090/scratchpad/hold.txt
-    #   -r requirements.in
+    # via -r requirements.in
