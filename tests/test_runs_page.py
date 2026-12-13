@@ -18,6 +18,9 @@ def test_runs_page_lists_syncs_in_items(client, app, user):
     assert '<td data-label="Read" class="num">1,234</td>' in page
     assert "reddit: ok, 1,234 items" in page
     assert 'action="/runs/now"' in page
+    assert (
+        "Sync now" in page and "Run now" not in page
+    )  # the app's word, not the default
     assert 'action="/runs/now"' in client.get("/").text  # the top bar's Sync now
 
 
