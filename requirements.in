@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+jinja2
+# shortcut: opentelemetry-api 1.46.0 breaks fastapi 0.165 at start-up; drop when fastapi follows
+opentelemetry-api<1.47
+python-multipart
+# Signs the session cookie that carries the OAuth state
+itsdangerous
+# Zoneinfo data for the sync schedule: the slim image may not carry it
+tzdata
+fieldkit[web,push] @ git+https://github.com/LukeEvansTech/fieldkit@v0.40.0

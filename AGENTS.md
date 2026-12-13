@@ -29,4 +29,7 @@ Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 
 ```bash
 docker-compose up --build   # run the webapp
+# after changing requirements.in (the fieldkit pin lives there); keep the tag, not the commit,
+# on the compiled fieldkit line, so Renovate moves both files together:
+uv pip compile requirements.in -o webapp/requirements.txt --python-version 3.15
 ```

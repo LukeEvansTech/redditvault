@@ -3,6 +3,18 @@
   extends: ["github>LukeEvansTech/renovate-config"],
   schedule: ["before 6am on monday"],
   pip_requirements: {
-    managerFilePatterns: ["/webapp/requirements.txt/"],
+    // the fieldkit tag is pinned in requirements.in, which Renovate does not read unless told to
+    managerFilePatterns: [
+      "/webapp/requirements.txt/",
+      "/(^|/)requirements\\.in$/",
+    ],
   },
+  packageRules: [
+    {
+      // pydantic pins one exact pydantic-core, so either bump alone fails to install.
+      description: "Update pydantic and pydantic-core together",
+      matchPackageNames: ["pydantic", "pydantic-core"],
+      groupName: "pydantic",
+    },
+  ],
 }
