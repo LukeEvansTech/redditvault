@@ -63,3 +63,19 @@ def test_metrics_count_phone_versions_and_not_browsers(client):
     assert f"redditvault_phone_requests_total{labels} 1\n" in text
     assert f"redditvault_phone_last_seen_timestamp_seconds{labels} " in text
     clients.reset()
+
+
+def test_serve_runs_the_app_on_port_5000(monkeypatch, tmp_path):
+    """``python -m webapp serve`` is what the image runs, on the port the cluster expects."""
+    import uvicorn  # pylint: disable=import-outside-toplevel
+    from webapp import __main__ as command  # pylint: disable=import-outside-toplevel
+    from webapp import config  # pylint: disable=import-outside-toplevel
+
+    monkeypatch.setattr(config.Config, "DATABASE_URI", f"sqlite:///{tmp_path}/v.db")
+    served = {}
+    monkeypatch.setattr(
+        uvicorn, "run", lambda app, host, port: served.update(app=app, port=port)
+    )
+    assert command.main(["serve"]) == 0
+    assert served["port"] == 5000
+    assert served["app"].title == "redditvault"

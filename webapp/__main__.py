@@ -1,4 +1,5 @@
-"""``python -m webapp sync [--full]``: run one sync through the run ledger, then exit."""
+"""``python -m webapp serve``: the pages, the phone's routes and the daily sync, on port 5000.
+``python -m webapp sync [--full]``: run one sync through the run ledger, then exit."""
 
 import argparse
 import json
@@ -13,10 +14,17 @@ def main(argv: list[str] | None = None) -> int:
     """Sync the first (the only) user's saved items. Exit 0 on success, 1 on any error."""
     parser = argparse.ArgumentParser(prog="python -m webapp")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("serve", help="serve the web app and run the scheduled syncs")
     sync = sub.add_parser("sync", help="run one sync of the saved items")
     sync.add_argument("--full", action="store_true", help="update items already stored")
     args = parser.parse_args(argv)
 
+    if args.command == "serve":
+        import uvicorn  # pylint: disable=import-outside-toplevel
+
+        # 5000 is also what the image exposes and its health check reads
+        uvicorn.run(create_app(), host="0.0.0.0", port=5000)  # nosec B104
+        return 0
     create_app()
     user = store.find_user()
     if user is None:
