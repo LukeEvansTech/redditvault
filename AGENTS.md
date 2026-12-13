@@ -70,5 +70,3 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 
 - **No `deploy/`.** The family's `release.sh` waits for a workflow named `docker-publish.yml`;
   this repository's is `build.yml`.
-- **The image carries no version.** Nothing sets `APP_VERSION`, so the pages and the phone
-  show `0.0.0-dev`. The build has to pass the release tag to the image.

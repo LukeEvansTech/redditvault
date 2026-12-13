@@ -17,6 +17,9 @@ COPY webapp/ webapp/
 # Environment variables (override in k8s/compose)
 ENV DATABASE_URL=sqlite:////data/reddit_saved.db
 ENV PYTHONPATH=/app
+# The version the pages and the phone show, stamped by the build from the release tag.
+ARG VERSION=0.0.0-dev
+ENV APP_VERSION=${VERSION}
 # SECRET_KEY must be supplied at runtime (do not bake a default into the
 # image — TRIVY DS-0031 flagged the previous 'change-me-in-production'
 # default as critical exposure). The app should fail fast if SECRET_KEY
