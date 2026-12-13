@@ -16,7 +16,8 @@ Status: active, last commit 2026-01-15 (feat: add unsave functionality).
 - `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages; the host and
   same-origin checks come from `fieldkit.guard`), `auth.py` (Reddit connect), `reddit.py` (the
   Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items;
-  `python -m webapp sync [--full]` runs one; the app also runs one daily and on
+  `python -m webapp serve` is what the image runs;
+  `python -m webapp sync [--full]` runs one sync; the app also runs one daily and on
   Sync now, all behind the run lock), `store.py` (SQLite through fieldkit.db),
   `categories.py`, `config.py`.
 - `duplicates_to_unsave.md`, `services_to_review.md` — working notes generated

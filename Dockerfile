@@ -32,4 +32,4 @@ USER 1000:1000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD python -c "import socket,sys;s=socket.socket();s.settimeout(2);s.connect(('127.0.0.1',5000));s.close()" || exit 1
 # One process: the sync lock is a file lock and the app keeps no state worth sharing.
-CMD ["uvicorn", "webapp.app:app", "--host", "0.0.0.0", "--port", "5000"]
+CMD ["python", "-m", "webapp", "serve"]
