@@ -6,8 +6,7 @@ import logging
 from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
-from fieldkit import api, clients, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 from fieldkit.config import Common
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -115,20 +114,13 @@ def create_app(config_class=Config) -> VaultApp:
     pages.run_now(app, start=sync.start)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
-    @app.get("/health")
-    def health():
-        return metrics.health(common.version)
-
-    @app.get("/metrics")
-    def prometheus_metrics():
-        body = metrics.render(
-            "redditvault",
-            runs.last_success(open_ledger()),
-            {**clients.gauges(), **item_counts()},
-        )
-        return PlainTextResponse(
-            body, media_type="text/plain; version=0.0.4; charset=utf-8"
-        )
+    metrics.mount(
+        app,
+        "redditvault",
+        common.version,
+        lambda: runs.last_success(runtime.db),
+        item_counts,
+    )
 
     # After every other route and handler: the phone's status, runs and error shape.
     api.mount(
