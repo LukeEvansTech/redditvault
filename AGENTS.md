@@ -9,6 +9,10 @@ queries and writes; every word either shows lives in `webapp/words.py`, and
 `tests/fixtures/phone/*.json` are its exact answers (`RECORD_PHONE=1` rewrites
 them).
 
+Two things it does as fieldkit's `APP.md` allows an app that differs: it sends no alert or
+mail (so no Notifications tab, no `push-test`, no `seen` table: items are stored, never
+announced), and its run command is `sync`, the word on its pages and the phone.
+
 ## Key files / entry points
 
 - `webapp/` — FastAPI app: `app.py` (factory), `views.py` (pages; the host and
@@ -55,9 +59,6 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 - **It has a session cookie.** `SessionMiddleware` carries the short OAuth state through
   Reddit's redirect, and a notice queued for the next page. The person's sign-in is still the
   gateway's; this is only the Reddit connect.
-- **The command is `sync [--full]`**, not `sweep`: it is the word on the pages and the phone.
-- **It sends nothing**: no alert, no mail. So there is no Notifications tab, no `push-test`,
-  no `seen` table (items are stored, never announced) and `delivered` is the default.
 - **Its settings keep their names**: `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_HOSTS` and
   `REDDIT_*` have no `REDDITVAULT_` prefix, because the deployment sets them. The schedule's
   zone is `REDDITVAULT_TZ`, then `TZ`, then UTC.
