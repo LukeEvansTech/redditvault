@@ -48,6 +48,9 @@ def test_metrics_gauges_and_last_success(app, saved_item, client):
     assert "redditvault_saved_items 1\n" in text
     assert "redditvault_unreviewed 1\n" in text
     assert "redditvault_last_success_timestamp_seconds 0\n" not in text
+    assert (
+        "fieldkit_" in text and 'app="redditvault"' in text
+    )  # the family's shared series
 
 
 def test_metrics_count_phone_versions_and_not_browsers(client):
