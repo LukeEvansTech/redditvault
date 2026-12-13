@@ -1,7 +1,6 @@
 """Pages. The cluster gateway signs the person in, so a page only needs the vault's one account;
 Reddit is connected through ``/auth/login`` for tokens."""
 
-import os
 from pathlib import Path
 from urllib.parse import quote
 
@@ -10,7 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fieldkit import guard, pages
 
-from . import store, words
+from . import runtime, store, words
 from .auth import flash
 from .sync import sync_running, unsave_user_item
 
@@ -55,7 +54,7 @@ def render(request: Request, template: str, nav: str, **ctx):
         "user": user,
         "syncing": sync_running(),
         "notices": notices(request),
-        "version": os.environ.get("APP_VERSION", "dev"),
+        "version": runtime.common.version,
         # The shared links refuse a path with spaces, which a category name can have.
         "path": quote(request.url.path),
         "here": request.url.path
