@@ -3,18 +3,18 @@
 
 import asyncio
 import logging
-import os
 from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from fieldkit import api, clients, design, guard, metrics, pages, runs, scheduler
+from fieldkit.config import Common
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth, phone, runtime, store, sync, views, words
 from .config import Config
 from .ledger import open_ledger
-from .store import item_counts, open_db
+from .store import db_path, item_counts, open_db
 
 
 class VaultApp(FastAPI):
@@ -51,6 +51,12 @@ def create_app(config_class=Config) -> VaultApp:
     settings = {k: getattr(config_class, k) for k in dir(config_class) if k.isupper()}
     runtime.config = settings
     runtime.db = open_db(settings["DATABASE_URI"], str(runtime.INSTANCE_PATH))
+    # What every app in the family reads (the version among them); the file stays DATABASE_URL's.
+    common = Common.load(
+        "REDDITVAULT",
+        db_path=db_path(settings["DATABASE_URI"], str(runtime.INSTANCE_PATH)),
+    )
+    runtime.common = common
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -81,7 +87,7 @@ def create_app(config_class=Config) -> VaultApp:
     # The session only carries the short OAuth state and queued notices.
     app.add_middleware(SessionMiddleware, secret_key=settings["SECRET_KEY"])
     design.mount(app)
-    pages.errors(app, views.templates, version=os.environ.get("APP_VERSION", "dev"))
+    pages.errors(app, views.templates, version=common.version)
 
     app.include_router(auth.router)
     app.include_router(views.router)
@@ -91,7 +97,7 @@ def create_app(config_class=Config) -> VaultApp:
         return {
             "nav": "runs",
             "notices": views.notices(request),
-            "version": os.environ.get("APP_VERSION", "dev"),
+            "version": common.version,
             "run_codes": {sync.NOT_CONNECTED: ("warn", words.NOT_CONNECTED)},
         }
 
@@ -111,7 +117,7 @@ def create_app(config_class=Config) -> VaultApp:
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     @app.get("/health")
     def health():
-        return metrics.health(os.environ.get("APP_VERSION", "dev"))
+        return metrics.health(common.version)
 
     @app.get("/metrics")
     def prometheus_metrics():
@@ -128,7 +134,7 @@ def create_app(config_class=Config) -> VaultApp:
     api.mount(
         app,
         name="redditvault",
-        version=os.environ.get("APP_VERSION", "dev"),
+        version=common.version,
         db=runtime.db,
         items=("item", "items"),
         next_run=(

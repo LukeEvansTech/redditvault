@@ -1,6 +1,6 @@
 {
   "name": "redditvault",
-  "version": "dev",
+  "version": "0.0.0-dev",
   "api": 1,
   "running": false,
   "last_run": {
@@ -45,7 +45,7 @@
     },
     {
       "label": "Version",
-      "value": "dev",
+      "value": "0.0.0-dev",
       "at": null,
       "tone": "plain"
     }
