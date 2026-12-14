@@ -54,6 +54,7 @@ CONNECT_FIRST = "Connect Reddit on the website first."
 LAST_SYNC = "synced"
 RECONNECT = "Reddit may need reconnecting on the website."
 RECONNECT_LINK = "Reconnect Reddit"
+REDDIT_LINKS = "Reddit links"  # the setting page's own title
 
 NO_ITEM = "No such item."
 NO_RESULTS = "Nothing matches."

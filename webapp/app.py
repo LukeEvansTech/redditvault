@@ -6,7 +6,9 @@ import logging
 from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
-from fieldkit import api, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, design, guard, metrics, pages
+from fieldkit import reddit as reddit_links
+from fieldkit import runs, scheduler
 from fieldkit.config import Common
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -115,6 +117,10 @@ def create_app(config_class=Config) -> VaultApp:
         context=runs_context,
     )
     pages.run_now(app, start=sync.start)
+    # Which client a Reddit link on a page opens in: the setting and the opening page.
+    # Its pages do not come through views.render, so the version they show is set here.
+    views.templates.env.globals["version"] = common.version
+    reddit_links.mount(app, views.templates, db=runtime.db)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     metrics.mount(

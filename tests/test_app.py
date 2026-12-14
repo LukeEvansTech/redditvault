@@ -2,7 +2,10 @@
 
 # pylint: disable=redefined-outer-name,unused-argument  # pytest fixtures are injected by name
 
-from fieldkit import clients, runs
+from fieldkit import clients
+from fieldkit import reddit as reddit_links
+from fieldkit import runs
+from webapp import runtime
 from webapp.app import create_app
 from webapp.ledger import open_ledger
 
@@ -82,3 +85,20 @@ def test_serve_runs_the_app_on_port_5000(monkeypatch, tmp_path):
     assert command.main(["serve"]) == 0
     assert served["port"] == 5000
     assert served["app"].title == "redditvault"
+
+
+def test_a_reddit_link_on_a_page_follows_the_reddit_client_setting(
+    client, user, saved_item
+):
+    """Straight to Reddit by default; through the opening page once a client is chosen."""
+    permalink = "https://reddit.com/r/homelab/comments/abc123"
+    page = client.get("/").text
+    assert f'href="{permalink}"' in page
+    assert 'href="/open/reddit"' in page  # the way to the setting
+    setting = client.get("/open/reddit")
+    assert setting.status_code == 200
+    assert f"app.css?v={runtime.common.version}" in setting.text
+    reddit_links.choose(runtime.db, "narwhal")
+    page = client.get("/").text
+    assert f'href="{permalink}"' not in page
+    assert "/open/reddit?u=https%3A%2F%2Freddit.com%2Fr%2Fhomelab" in page
