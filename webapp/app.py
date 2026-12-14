@@ -117,6 +117,17 @@ def create_app(config_class=Config) -> VaultApp:
         context=runs_context,
     )
     pages.run_now(app, start=sync.start)
+    # The alerts a failed sync sent, as the phone's Notifications screen lists them.
+    pages.notifications_page(
+        app,
+        views.templates,
+        db=runtime.db,
+        context=lambda request: {
+            "nav": "notifications",
+            "notices": views.notices(request),
+            "version": common.version,
+        },
+    )
     # Which client a Reddit link on a page opens in: the setting and the opening page.
     reddit_links.mount(app, views.templates, db=runtime.db, version=common.version)
 

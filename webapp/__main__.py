@@ -1,11 +1,14 @@
 """``python -m webapp serve``: the pages, the phone's routes and the daily sync, on port 5000.
-``python -m webapp sync [--full]``: run one sync through the run ledger, then exit."""
+``python -m webapp sync [--full] [--no-notify]``: run one sync through the run ledger, then exit.
+``python -m webapp push-test``: send a test alert to every registered phone."""
 
 import argparse
 import json
 import sys
 
-from . import store
+from fieldkit import push
+
+from . import runtime, store
 from .app import create_app
 from .sync import sync_user_items
 
@@ -17,6 +20,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("serve", help="serve the web app and run the scheduled syncs")
     sync = sub.add_parser("sync", help="run one sync of the saved items")
     sync.add_argument("--full", action="store_true", help="update items already stored")
+    sync.add_argument(
+        "--no-notify", action="store_true", help="send no alert if the sync fails"
+    )
+    sub.add_parser("push-test", help="send a test alert to every registered phone")
     args = parser.parse_args(argv)
 
     if args.command == "serve":
@@ -26,11 +33,15 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(create_app(), host="0.0.0.0", port=5000)  # nosec B104
         return 0
     create_app()
+    if args.command == "push-test":
+        results = push.test(runtime.db, runtime.common)
+        print(push.report(results))
+        return 0 if any(r.status == 200 for r in results) else 1
     user = store.find_user()
     if user is None:
         print("No user in the database: connect Reddit through the web app first.")
         return 1
-    result = sync_user_items(user.id, args.full)
+    result = sync_user_items(user.id, args.full, alert=not args.no_notify)
     print(json.dumps(result))
     return 1 if "error" in result else 0
 

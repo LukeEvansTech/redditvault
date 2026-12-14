@@ -9,9 +9,9 @@ queries and writes; every word either shows lives in `webapp/words.py`, and
 `tests/fixtures/phone/*.json` are its exact answers (`RECORD_PHONE=1` rewrites
 them).
 
-Two things it does as fieldkit's `APP.md` allows an app that differs: it sends no alert or
-mail (so no Notifications tab, no `push-test`, no `seen` table: items are stored, never
-announced), and its run command is `sync`, the word on its pages and the phone.
+Its only alert is a failed sync, sent to the phone through `notify.send` (no mail, no `seen`
+table: items are stored, never announced). Its run command is `sync`, the word on its pages
+and the phone, as fieldkit's `APP.md` allows an app that differs.
 
 ## Key files / entry points
 
@@ -19,8 +19,8 @@ announced), and its run command is `sync`, the word on its pages and the phone.
   same-origin checks come from `fieldkit.guard`), `auth.py` (Reddit connect), `reddit.py` (the
   Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items;
   `python -m webapp serve` is what the image runs;
-  `python -m webapp sync [--full]` runs one sync; the app also runs one daily and on
-  Sync now, all behind the run lock), `store.py` (SQLite through fieldkit.db),
+  `python -m webapp sync [--full] [--no-notify]` runs one sync; the app also runs one daily
+  and on Sync now, all behind the run lock; `python -m webapp push-test` sends a test alert), `store.py` (SQLite through fieldkit.db),
   `categories.py`, `config.py`.
 - `Dockerfile`, `docker-compose.yml` — container build/run for the webapp.
 
@@ -42,8 +42,11 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   failed.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
-- **Alert on the age of the last success.** The cluster reads
-  `redditvault_last_success_timestamp_seconds` from `/metrics`; nothing alerts on errors.
+- **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`
+  ("Problem: the sync crashed", the error's type only); a failure the sync reports (Reddit
+  refused, the token is gone) sends "Problem: the sync failed" with the run's own error. Both
+  go before the run is finished, so a ledger write that fails cannot silence them. The cluster
+  reads `redditvault_last_success_timestamp_seconds` from `/metrics` as the net under them.
 - **Unsave changes the person's Reddit account.** It is asked first, in the server's words,
   and a row is marked archived only after Reddit accepted the unsave.
 - **Secrets never reach a log, a page, a return value or the repository**: the Reddit client

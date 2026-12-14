@@ -2,7 +2,7 @@
 
 # pylint: disable=redefined-outer-name,unused-argument  # pytest fixtures are injected by name
 
-from fieldkit import clients
+from fieldkit import clients, notify
 from fieldkit import reddit as reddit_links
 from fieldkit import runs
 from webapp import runtime
@@ -102,3 +102,11 @@ def test_a_reddit_link_on_a_page_follows_the_reddit_client_setting(
     page = client.get("/").text
     assert f'href="{permalink}"' not in page
     assert "/open/reddit?u=https%3A%2F%2Freddit.com%2Fr%2Fhomelab" in page
+
+
+def test_the_notifications_page_lists_what_was_sent(client, app, user):
+    notify.keep(app.state.db, "Problem: the sync failed", "Reddit said no", "sent")
+    page = client.get("/notifications")
+    assert page.status_code == 200
+    assert "Problem: the sync failed" in page.text
+    assert 'href="/notifications"' in client.get("/").text

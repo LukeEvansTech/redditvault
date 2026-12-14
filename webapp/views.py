@@ -71,7 +71,13 @@ def render(request: Request, template: str, nav: str, **ctx):
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 pages.register(
-    templates.env, "redditvault", [("saved", "Saved", "/"), ("runs", "Runs", "/runs")]
+    templates.env,
+    "redditvault",
+    [
+        ("saved", "Saved", "/"),
+        ("runs", "Runs", "/runs"),
+        ("notifications", "Notifications", "/notifications"),
+    ],
 )
 templates.env.globals["words"] = words
 
