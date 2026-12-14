@@ -118,9 +118,7 @@ def create_app(config_class=Config) -> VaultApp:
     )
     pages.run_now(app, start=sync.start)
     # Which client a Reddit link on a page opens in: the setting and the opening page.
-    # Its pages do not come through views.render, so the version they show is set here.
-    views.templates.env.globals["version"] = common.version
-    reddit_links.mount(app, views.templates, db=runtime.db)
+    reddit_links.mount(app, views.templates, db=runtime.db, version=common.version)
 
     # No sign-in here: a Prometheus scraper and a kubelet probe have no session.
     metrics.mount(
