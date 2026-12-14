@@ -26,6 +26,13 @@ ENV_NAMES = (
     "REDDITVAULT_TZ",
     "TZ",
     "APP_VERSION",
+    # alerts: a test never reaches a real channel or phone
+    "APPRISE_URLS",
+    "APNS_KEY_ID",
+    "APNS_TEAM_ID",
+    "APNS_PRIVATE_KEY",
+    "APNS_PRIVATE_KEY_B64",
+    "APNS_TOPIC",
 )
 
 

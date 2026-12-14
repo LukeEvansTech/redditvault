@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from fieldkit import runs
+from fieldkit import notify, runs
 
 from . import reddit, runtime, store, words
 from .auth import refresh_access_token
@@ -170,7 +170,7 @@ ALREADY_RUNNING = "Sync already in progress"
 
 
 def sync_user_items(
-    user_id: int, full_sync: bool = False, trigger: str = "manual"
+    user_id: int, full_sync: bool = False, trigger: str = "manual", alert: bool = True
 ) -> dict:
     """
     Sync saved items for a user, in this thread.
@@ -179,6 +179,7 @@ def sync_user_items(
         user_id: The user's database ID
         full_sync: Whether to do a full sync or incremental
         trigger: What started it, as the run ledger records it
+        alert: Whether a failed sync sends its "Problem:" alert (off for ``sync --no-notify``)
 
     Returns:
         Dict with status and counts
@@ -189,11 +190,20 @@ def sync_user_items(
         return {"error": "User not found"}
 
     ledger = open_ledger()
-    with runs.only(ledger) as mine:
-        if not mine:
-            return {"error": ALREADY_RUNNING}
-        # Holding the lock means no sync is alive, so a true flag is stale: _run_sync resets it.
-        return _run_sync(ledger, user, full_sync, trigger)
+    started = False
+    try:
+        with runs.only(ledger) as mine:
+            if not mine:
+                return {"error": ALREADY_RUNNING}
+            started = True
+            # Holding the lock means no sync is alive, so a true flag is stale: _run_sync
+            # resets it.
+            return _run_sync(ledger, user, full_sync, trigger, alert)
+    except Exception as e:
+        # Taking the lock writes to the ledger; once the sync started, it sent its own alert.
+        if alert and not started:
+            _alert("", e)
+        raise
 
 
 NOT_CONNECTED = "not-connected"
@@ -228,14 +238,42 @@ def scheduled_sync(trigger: str = "schedule") -> dict | None:
     return result
 
 
-def _run_sync(ledger, user: store.User, full_sync: bool, trigger: str) -> dict:
-    """The sync itself, recorded in the run ledger as one run with one source, ``reddit``."""
-    run_id = None
+def _alert(message: str, crash: BaseException | None) -> str:
+    """The failed sync's alert: fieldkit's for a crash, else the run's own error. Returns the
+    send's answer and never raises."""
+    c = runtime.common
+    if crash is not None:
+        return notify.crashed(runtime.db, c, crash, noun="sync")
+    return notify.send(
+        c.apprise_urls,
+        words.SYNC_FAILED_ALERT,
+        message,
+        c.link("/runs"),
+        words.OPEN_RUNS,
+        db=runtime.db,
+        common=c,
+        collapse="sync-failed",
+    )
 
-    def failed(message: str) -> dict:
+
+def _run_sync(
+    ledger, user: store.User, full_sync: bool, trigger: str, alert: bool = True
+) -> dict:
+    """The sync itself, recorded in the run ledger as one run with one source, ``reddit``.
+    A failed sync sends its alert first, so a ledger write that fails cannot silence it.
+    """
+    run_id = None
+    sent = None  # the alert's answer: one alert a sync, even if finishing the run then fails
+    first = None  # and one error: a retry after a failed ledger write keeps the first
+
+    def failed(message: str, crash: BaseException | None = None) -> dict:
+        nonlocal sent, first
+        message = first = first or message
+        if alert and sent is None:
+            sent = _alert(message, crash)
         if run_id is not None:
             runs.source(ledger, run_id, "reddit", error=message)
-            runs.finish(ledger, run_id, error=message)
+            runs.finish(ledger, run_id, alerts=sent or "", error=message)
         return {"error": message}
 
     try:
@@ -263,7 +301,7 @@ def _run_sync(ledger, user: store.User, full_sync: bool, trigger: str) -> dict:
     except Exception as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
         # The stored text is written here: an exception's own text may hold anything.
         log.error("Sync error for user %s: %s", user.id, type(e).__name__)
-        return failed("Sync failed unexpectedly")
+        return failed("Sync failed unexpectedly", e)
 
     finally:
         # Always clear the flag, even when a ledger write above raised.

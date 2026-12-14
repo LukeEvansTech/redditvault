@@ -91,6 +91,12 @@ def unsave_failed(error: str) -> str:
     return f"Unsave failed: {error}"
 
 
+# The alert when a sync fails in a way it reports (Reddit refused, the token is gone); the
+# body is the run's own error. A crash is fieldkit's "Problem: the sync crashed".
+SYNC_FAILED_ALERT = "Problem: the sync failed"
+OPEN_RUNS = "Open the runs"
+
+
 def failure(error: str) -> str:
     """The notice for a failed last sync."""
     return f"The last sync failed: {error}."

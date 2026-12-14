@@ -295,9 +295,12 @@ def test_restart_catches_up_a_missed_sync(scheduled, user_for):
     app = create_app(cfg)
     user_for(app)
     empty = {"data": {"children": [], "after": None}}
-    with patch(
-        "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
-    ), TestClient(app, base_url="http://localhost"):
+    with (
+        patch(
+            "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
+        ),
+        TestClient(app, base_url="http://localhost"),
+    ):
         wait_idle(app)
     assert [r["trigger"] for r in _runs(app)] == ["start"]
 
@@ -344,3 +347,59 @@ def test_scheduled_sync_records_a_scheduled_run(app, user):
     ):
         assert sync.scheduled_sync()["status"] == "success"
     assert [r["trigger"] for r in _runs(app)] == ["schedule"]
+
+
+def test_a_failed_sync_sends_its_problem_alert(app, user):
+    with (
+        patch(
+            "webapp.sync.reddit.saved_pages",
+            side_effect=RedditAPIError("Reddit said no"),
+        ),
+        patch("webapp.sync.notify.send", return_value="sent") as send,
+        patch("webapp.sync.notify.crashed") as crashed,
+    ):
+        sync.sync_user_items(user.id)
+    ((args, kwargs),) = send.call_args_list
+    assert args[1:3] == ("Problem: the sync failed", "Reddit said no")
+    assert kwargs["collapse"] == "sync-failed" and kwargs["db"] is app.state.db
+    crashed.assert_not_called()
+    assert _runs(app)[0]["alerts"] == "sent"  # the run says what became of its alert
+
+
+def test_a_crashed_sync_sends_the_shared_crash_alert(app, user):
+    with (
+        patch(
+            "webapp.sync.reddit.saved_pages", side_effect=RuntimeError("secret text")
+        ),
+        patch("webapp.sync.notify.send") as send,
+        patch("webapp.sync.notify.crashed", return_value="sent") as crashed,
+    ):
+        sync.sync_user_items(user.id)
+    ((args, kwargs),) = crashed.call_args_list
+    assert isinstance(args[2], RuntimeError) and kwargs["noun"] == "sync"
+    send.assert_not_called()
+
+
+def test_a_sync_that_succeeds_or_is_told_not_to_sends_no_alert(app, user):
+    with (
+        patch("webapp.sync.reddit.saved_pages", return_value=iter([])),
+        patch("webapp.sync.notify.send") as send,
+    ):
+        assert sync.sync_user_items(user.id)["status"] == "success"
+    with (
+        patch("webapp.sync.reddit.saved_pages", side_effect=RedditAPIError("no")),
+        patch("webapp.sync.notify.send") as quiet,
+    ):
+        sync.sync_user_items(user.id, alert=False)
+    send.assert_not_called()
+    quiet.assert_not_called()
+
+
+def test_a_ledger_that_fails_before_the_sync_starts_still_alerts(app, user):
+    with (
+        patch("webapp.sync.runs.only", side_effect=sqlite3.OperationalError("disk")),
+        patch("webapp.sync.notify.crashed", return_value="sent") as crashed,
+        pytest.raises(sqlite3.OperationalError),
+    ):
+        sync.sync_user_items(user.id)
+    assert crashed.call_args.kwargs["noun"] == "sync"
