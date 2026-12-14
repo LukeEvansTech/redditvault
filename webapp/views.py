@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fieldkit import guard, pages
+from fieldkit import reddit as reddit_links
 
 from . import runtime, store, words
 from .auth import flash
@@ -49,7 +50,19 @@ def notices(request: Request) -> list[tuple[str, str]]:
 def render(request: Request, template: str, nav: str, **ctx):
     """One page on the shared base; queued notices show once."""
     user = store.find_user()
+    # A Reddit address on a page opens in the client the app is set to.
+    # shortcut: the setting is read once a page and the opening address is made here, as
+    # fieldkit's reddit.link makes it; use that again when it takes an already-read choice.
+    default = reddit_links.client(runtime.db) == "standard"
+    opener = runtime.common.link(reddit_links.PATH)
+
+    def reddit_link(url: str) -> str:
+        if default or not reddit_links.is_reddit(url):
+            return url
+        return f"{opener}?u={quote(url, safe='')}"
+
     context = {
+        "reddit_link": reddit_link,
         "nav": nav,
         "user": user,
         "syncing": sync_running(),

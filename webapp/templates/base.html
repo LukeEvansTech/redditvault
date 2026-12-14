@@ -1,9 +1,10 @@
 {% extends "fieldkit_base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block action %}
 {% if user %}
-<div class="acts">
+<div class="acts wrap">
   {% if not syncing %}<form method="post" action="/runs/now">{{ fkp.button(words.SYNC_NOW) }}</form>{% endif %}
   <a class="btn" href="/auth/login">{{ words.RECONNECT_LINK }}</a>
+  <a class="btn" href="/open/reddit">{{ words.REDDIT_LINKS }}</a>
 </div>
 {% endif %}
 {% endblock %}

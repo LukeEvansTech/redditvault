@@ -10,7 +10,7 @@
     {% if item.reviewed %}{{ fkp.badge(words.REVIEWED_BADGE, words.REVIEWED_TONE) }}{% endif %}
     {% if item.archived %}{{ fkp.badge(words.ARCHIVED_BADGE, words.ARCHIVED_TONE) }}{% endif %}
   </div>
-  <a class="title" href="{{ item.permalink }}" target="_blank" rel="noopener noreferrer">{{ words.title(item) }}</a>
+  <a class="title" href="{{ reddit_link(item.permalink) }}" target="_blank" rel="noopener noreferrer">{{ words.title(item) }}</a>
   {% set text = words.excerpt(item) %}
   {% if text %}<p class="muted">{{ text }}</p>{% endif %}
   {% if item.notes %}<p class="record">{{ item.notes }}</p>{% endif %}
