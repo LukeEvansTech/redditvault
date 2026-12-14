@@ -50,19 +50,12 @@ def notices(request: Request) -> list[tuple[str, str]]:
 def render(request: Request, template: str, nav: str, **ctx):
     """One page on the shared base; queued notices show once."""
     user = store.find_user()
-    # A Reddit address on a page opens in the client the app is set to.
-    # shortcut: the setting is read once a page and the opening address is made here, as
-    # fieldkit's reddit.link makes it; use that again when it takes an already-read choice.
-    default = reddit_links.client(runtime.db) == "standard"
-    opener = runtime.common.link(reddit_links.PATH)
-
-    def reddit_link(url: str) -> str:
-        if default or not reddit_links.is_reddit(url):
-            return url
-        return f"{opener}?u={quote(url, safe='')}"
-
+    # A Reddit address on a page opens in the client the app is set to, read once a page.
+    chosen = reddit_links.client(runtime.db)
     context = {
-        "reddit_link": reddit_link,
+        "reddit_link": lambda url: reddit_links.link(
+            runtime.db, runtime.common, url, chosen
+        ),
         "nav": nav,
         "user": user,
         "syncing": sync_running(),
