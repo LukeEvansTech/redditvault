@@ -273,20 +273,13 @@ def test_schedule_off_starts_nothing(scheduled):
 
 
 def test_the_default_config_is_on_and_the_switch_turns_it_off(monkeypatch):
-    for name in (
-        "REDDITVAULT_SCHEDULER",
-        "REDDITVAULT_SCHEDULE",
-        "REDDITVAULT_TZ",
-        "TZ",
-    ):
-        monkeypatch.delenv(name, raising=False)
     try:
-        default = importlib.reload(config).Config
-        assert (default.SCHEDULER, default.SYNC_SCHEDULE) == (True, "30 5 * * *")
-        monkeypatch.setenv("REDDITVAULT_SCHEDULER", "Off")
-        assert importlib.reload(config).Config.SCHEDULER is False
+        with monkeypatch.context() as env:
+            default = importlib.reload(config).Config
+            assert (default.SCHEDULER, default.SYNC_SCHEDULE) == (True, "30 5 * * *")
+            env.setenv("REDDITVAULT_SCHEDULER", "Off")
+            assert importlib.reload(config).Config.SCHEDULER is False
     finally:
-        monkeypatch.undo()
         importlib.reload(config)
 
 
