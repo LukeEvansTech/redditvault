@@ -367,3 +367,64 @@ def test_a_call_that_never_answers_fails_inside_its_deadline(cfg):
 
 def test_one_call_fits_well_inside_the_gunicorn_worker_timeout():
     assert reddit.CALL_DEADLINE <= 120 / 2  # Dockerfile: gunicorn --timeout 120
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {},
+        {"data": {}},
+        {"kind": "other", **_page(1)},
+        {"data": {"children": []}},
+        {"data": {"children": [], "after": "next"}},
+        {"data": {"children": {}, "after": None}},
+        {"data": {"children": [_post(1)], "after": 12}},
+        {"data": {"children": [_post(1), {"kind": "t3", "data": {}}], "after": None}},
+    ],
+)
+def test_bad_saved_page_is_never_accepted(app, reddit_server, token_user, broken):
+    reddit_server.on(SAVED, _ok(broken), _ok(_page()))
+    result = sync_user_items(token_user.id, alert=False)
+    assert result == {"error": "Reddit returned an invalid saved page."}
+    assert not store.get_item(token_user.id, "p1")
+    assert not store.get_user(token_user.id).last_sync_at
+    assert app.state.db.one("SELECT status FROM runs")["status"] == "failed"
+
+
+def test_cursor_cycle_across_refresh_fails_once_and_allows_retry(
+    app, reddit_server, token_user, monkeypatch
+):
+    alerts = []
+    monkeypatch.setattr(
+        "webapp.sync._alert",
+        lambda message, crash: alerts.append((message, crash)) or "sent",
+    )
+    reddit_server.on(SAVED, _ok(_page()))
+    assert sync_user_items(token_user.id)["status"] == "success"
+    last = store.get_user(token_user.id).last_sync_at
+    reddit_server.requests.clear()
+    reddit_server.on(
+        SAVED,
+        _ok(_page(1, after="t3_p1")),
+        _ok(_page(2, after="t3_p2")),
+        (401, {}, {}),
+        _ok(_page(3, after="t3_p1")),
+        _ok(_page()),
+    )
+    reddit_server.on(ACCESS, _ok({"access_token": "fresh", "expires_in": 3600}))
+    error = "Reddit repeated a saved page."
+    assert sync_user_items(token_user.id) == {"error": error}
+    assert alerts == [(error, None)]
+    assert store.get_user(token_user.id).last_sync_at == last
+    assert not store.get_user(token_user.id).sync_in_progress
+    assert not store.get_item(token_user.id, "p3")
+    assert len(reddit_server.to(SAVED)) == 4
+    assert (
+        app.state.db.one("SELECT count(*) n FROM runs WHERE status='failed'")["n"] == 1
+    )
+    assert (
+        app.state.db.one("SELECT error FROM run_sources WHERE error != ''")["error"]
+        == error
+    )
+    reddit_server.on(SAVED, _ok(_page(1, 2, 3)))
+    assert sync_user_items(token_user.id)["new_items"] == 1

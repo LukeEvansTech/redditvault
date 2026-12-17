@@ -29,13 +29,19 @@ class RedditSyncService:
         """The saved pages. A 401 refreshes the token and carries on from the same page, once."""
         after = None
         refreshed = False
+        visited: set[str] = set()
         while True:
             try:
                 for page in reddit.saved_pages(
-                    self.cfg, self._token, self.user.username, after, self.patience
+                    self.cfg,
+                    self._token,
+                    self.user.username,
+                    after,
+                    self.patience,
+                    visited,
                 ):
                     yield page
-                    after = page.get("data", {}).get("after")
+                    after = page["data"]["after"]
                 return
             except reddit.Unauthorized:
                 if refreshed or not self._refresh():
@@ -63,7 +69,7 @@ class RedditSyncService:
         updated_count = 0
 
         for data in self._pages():
-            items = data.get("data", {}).get("children", [])
+            items = data["data"]["children"]
 
             for item_data in items:
                 kind = item_data["kind"]  # t3 = post, t1 = comment
