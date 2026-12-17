@@ -2,6 +2,7 @@
 
 # pylint: disable=redefined-outer-name,unused-argument,missing-function-docstring  # fixtures are injected by name
 
+import re
 from datetime import datetime
 
 import pytest
@@ -132,6 +133,29 @@ def test_search_with_query(client, saved_item):
     assert resp.status_code == 200
     assert "Test Post Title" in resp.text
     assert "Test Post Title" not in client.get("/search?q=nomatch").text
+
+
+def test_search_paging_keeps_ties_and_returns_to_the_last_live_page(client, user):
+    for i in range(101):
+        store.insert_item(**_fields(user, f"tie{i:03d}"))
+    store.insert_item(**_fields(user, "other"))
+    first = client.get("/search?q=title+tie").text
+    assert 'href="/search?q=title+tie&amp;page=2">Next' in first
+    second = client.get("/search?q=title+tie&page=2").text
+    assert 'href="/search?q=title+tie&amp;page=1">Previous' in second
+    assert 'name="next" value="/search?q=title+tie&amp;page=2"' in second
+    assert 'href="/search?q=title+tie&amp;archived=1"' in second
+    assert re.findall(r">Title (tie[0-9]+)</a>", first + second) == [
+        f"tie{i:03d}" for i in range(100, -1, -1)
+    ]
+    store.set_state(user.id, "tie000", {"archived": True})
+    shorter = client.get("/search?q=title+tie&page=2").text
+    assert "Showing 1 to 100 of 100" in shorter and "Title tie000" not in shorter
+    archived = client.get("/search?q=title+tie&archived=1&page=2").text
+    assert "Title tie000" in archived
+    assert 'href="/search?q=title+tie&amp;archived=1&amp;page=1">Previous' in archived
+    assert 'href="/search?q=title+tie"' in archived
+    assert client.get("/search?q=title+tie&page=-1").status_code == 400
 
 
 def test_review_toggle_flips_and_goes_back(client, user, saved_item):

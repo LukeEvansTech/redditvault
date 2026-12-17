@@ -531,7 +531,7 @@ def search_items(  # pylint: disable=too-many-arguments,too-many-positional-argu
         args.append(subreddit)
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
-        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ? OFFSET ?",
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC, id DESC LIMIT ? OFFSET ?",
         *args,
         limit,
         offset,

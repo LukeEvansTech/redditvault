@@ -44,6 +44,7 @@ SYNC_STARTED = "Sync started."
 SYNC_RUNNING = "A sync is already running."
 NOT_CONNECTED = "Connect Reddit first."  # Run now with no account
 SYNCING = "Syncing now"
+REFRESH = "Refresh now"
 NEVER = "never"
 CONNECT = (
     "Redditvault reads the posts and comments you saved on Reddit and keeps a copy here. "

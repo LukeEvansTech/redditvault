@@ -49,7 +49,8 @@ def test_sync_now_returns_while_the_sync_runs(client, app, user):
         assert "Run started." in client.get(resp.headers["location"]).text
         page = client.get("/").text
         assert "Syncing now" in page
-        assert 'http-equiv="refresh"' in page
+        assert 'http-equiv="refresh"' not in page
+        assert 'href="/">Refresh now</a>' in page
         assert 'action="/runs/now"' not in page  # no second button while it runs
         release.set()
         wait_idle(app)
@@ -128,12 +129,14 @@ def test_failed_sync_notice_escapes_the_error(client, app, user):
     assert "&lt;b&gt;no&lt;/b&gt;" in page and "<b>no</b>" not in page
 
 
-def test_refresh_only_on_the_home_page_while_syncing(client, app, user):
+def test_refresh_while_syncing_is_manual_and_keeps_filters(client, app, user):
     with held_sync() as (reading, release):
         client.post("/runs/now")
         assert reading.wait(5)
-        assert 'http-equiv="refresh"' in client.get("/").text
-        assert 'http-equiv="refresh"' not in client.get("/search?q=x").text
+        for path in ("/?subreddit=tech&page=2", "/search?q=x&archived=1"):
+            page = client.get(path).text
+            assert 'http-equiv="refresh"' not in page
+            assert f'href="{path.replace("&", "&amp;")}">Refresh now</a>' in page
         release.set()
         wait_idle(app)
 
