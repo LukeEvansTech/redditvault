@@ -9,6 +9,7 @@ holds the text of a lower-level exception, a URL or a token, so it is safe to st
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -257,16 +258,64 @@ def _api(
     return _json("Reddit request", resp) if resp.body else {}
 
 
+def _saved_item(child: Any) -> bool:
+    """Check everything the store consumes before accepting any item in the page."""
+    if not isinstance(child, dict) or child.get("kind") not in ("t1", "t3"):
+        return False
+    item = child.get("data")
+    required = ("id", "subreddit", "permalink")
+    if not isinstance(item, dict) or not all(
+        isinstance(item.get(key), str) and item[key].strip() for key in required
+    ):
+        return False
+    if item.get("name") != f"{child['kind']}_{item['id']}":
+        return False
+    words = ("author", "body", "link_title", "title", "url", "selftext")
+    if any(item.get(k) is not None and not isinstance(item[k], str) for k in words):
+        return False
+    created = item.get("created_utc")
+    if not isinstance(created, (float, int)) or isinstance(created, bool):
+        return False
+    if item.get("is_self") is not None and not isinstance(item["is_self"], bool):
+        return False
+    try:
+        datetime.fromtimestamp(created, UTC)
+        for key in ("score", "num_comments"):
+            if not -(2**63) <= int(float(item.get(key) or 0)) < 2**63:
+                return False
+    except (ValueError, TypeError, OSError, OverflowError):
+        return False
+    return True
+
+
+def _next_saved(page: Any) -> str | None:
+    if not isinstance(page, dict) or page.get("kind", "Listing") != "Listing":
+        raise RedditAPIError("Reddit returned an invalid saved page.")
+    data = page.get("data")
+    if isinstance(data, dict) and "after" in data:
+        items, after = data.get("children"), data["after"]
+        if isinstance(items, list) and all(_saved_item(item) for item in items):
+            if after is None:
+                return None
+            if items and isinstance(after, str) and after.strip():
+                return after
+    raise RedditAPIError("Reddit returned an invalid saved page.")
+
+
 def saved_pages(
     cfg: Settings,
     token: str,
     username: str,
     after: str | None = None,
     patience: Patience | None = None,
+    visited: set[str] | None = None,
 ) -> Iterator[dict]:
     """The saved listing a page of up to 100 at a time, following ``after`` until Reddit sends
-    none or an empty page. Start from ``after`` to resume."""
+    a null cursor. Keep visited across the one token refresh."""
     patience = patience or Patience(cfg)
+    visited = set() if visited is None else visited
+    if after:
+        visited.add(after)
     while True:
         params: dict[str, Any] = {"limit": 100}
         if after:
@@ -274,10 +323,13 @@ def saved_pages(
         page = _api(
             cfg, "GET", f"/user/{username}/saved", token, patience, params=params
         )
+        after = _next_saved(page)
+        if after is not None:
+            if after in visited:
+                raise RedditAPIError("Reddit repeated a saved page.")
+            visited.add(after)
         yield page
-        data = page.get("data", {})
-        after = data.get("after")
-        if not data.get("children") or not after:
+        if after is None:
             return
         cfg.sleep(0.5)
 
