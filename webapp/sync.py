@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from fieldkit import notify, runs
+from fieldkit import collect, notify, runs
 
 from . import reddit, runtime, store, words
 from .auth import refresh_access_token
@@ -27,21 +27,17 @@ class RedditSyncService:
 
     def _pages(self) -> Iterator[dict]:
         """The saved pages. A 401 refreshes the token and carries on from the same page, once."""
-        after = None
+        cursor = collect.Cursor()
         refreshed = False
-        visited: set[str] = set()
         while True:
             try:
-                for page in reddit.saved_pages(
+                yield from reddit.saved_pages(
                     self.cfg,
                     self._token,
                     self.user.username,
-                    after,
-                    self.patience,
-                    visited,
-                ):
-                    yield page
-                    after = page["data"]["after"]
+                    patience=self.patience,
+                    cursor=cursor,
+                )
                 return
             except reddit.Unauthorized:
                 if refreshed or not self._refresh():

@@ -7,11 +7,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from fieldkit import runs
+from fieldkit import runs, testing
 from webapp import store
 from webapp.app import create_app
 
 from .fake_reddit import FakeReddit
+
+offline = pytest.fixture(autouse=True)(testing.offline)
 
 ENV_NAMES = (
     "SECRET_KEY",

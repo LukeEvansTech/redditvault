@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
 
-from fieldkit import net
+from fieldkit import collect, net
 
 AUTH_BASE = "https://www.reddit.com"
 API_BASE = "https://oauth.reddit.com"
@@ -288,17 +288,19 @@ def _saved_item(child: Any) -> bool:
     return True
 
 
-def _next_saved(page: Any) -> str | None:
+def _saved_page(page: Any, cursor: collect.Cursor) -> bool:
     if not isinstance(page, dict) or page.get("kind", "Listing") != "Listing":
         raise RedditAPIError("Reddit returned an invalid saved page.")
     data = page.get("data")
     if isinstance(data, dict) and "after" in data:
         items, after = data.get("children"), data["after"]
         if isinstance(items, list) and all(_saved_item(item) for item in items):
-            if after is None:
-                return None
-            if items and isinstance(after, str) and after.strip():
-                return after
+            try:
+                return cursor.advance(after, count=len(items))
+            except collect.RepeatedCursor as exc:
+                raise RedditAPIError("Reddit repeated a saved page.") from exc
+            except ValueError as exc:
+                raise RedditAPIError("Reddit returned an invalid saved page.") from exc
     raise RedditAPIError("Reddit returned an invalid saved page.")
 
 
@@ -306,30 +308,23 @@ def saved_pages(
     cfg: Settings,
     token: str,
     username: str,
-    after: str | None = None,
+    *,
     patience: Patience | None = None,
-    visited: set[str] | None = None,
+    cursor: collect.Cursor | None = None,
 ) -> Iterator[dict]:
-    """The saved listing a page of up to 100 at a time, following ``after`` until Reddit sends
-    a null cursor. Keep visited across the one token refresh."""
+    """A page of up to 100 saved items. Keep the cursor across the one token refresh."""
     patience = patience or Patience(cfg)
-    visited = set() if visited is None else visited
-    if after:
-        visited.add(after)
+    cursor = cursor or collect.Cursor()
     while True:
         params: dict[str, Any] = {"limit": 100}
-        if after:
-            params["after"] = after
+        if cursor.current:
+            params["after"] = cursor.current
         page = _api(
             cfg, "GET", f"/user/{username}/saved", token, patience, params=params
         )
-        after = _next_saved(page)
-        if after is not None:
-            if after in visited:
-                raise RedditAPIError("Reddit repeated a saved page.")
-            visited.add(after)
+        more = _saved_page(page, cursor)
         yield page
-        if after is None:
+        if not more:
             return
         cfg.sleep(0.5)
 
