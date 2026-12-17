@@ -8,4 +8,4 @@ python-multipart
 itsdangerous
 # Zoneinfo data for the sync schedule: the slim image may not carry it
 tzdata
-fieldkit[web,push] @ git+https://github.com/LukeEvansTech/fieldkit@v0.63.0
+fieldkit[web,push] @ git+https://github.com/LukeEvansTech/fieldkit@v0.76.0
