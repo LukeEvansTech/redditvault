@@ -294,12 +294,11 @@ def _next_saved(page: Any) -> str | None:
     data = page.get("data")
     if isinstance(data, dict) and "after" in data:
         items, after = data.get("children"), data["after"]
-        if (
-            isinstance(items, list)
-            and all(_saved_item(item) for item in items)
-            and (after is None or (items and isinstance(after, str) and after.strip()))
-        ):
-            return after
+        if isinstance(items, list) and all(_saved_item(item) for item in items):
+            if after is None:
+                return None
+            if items and isinstance(after, str) and after.strip():
+                return after
     raise RedditAPIError("Reddit returned an invalid saved page.")
 
 
