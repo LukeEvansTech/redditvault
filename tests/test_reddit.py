@@ -379,6 +379,7 @@ def test_one_call_fits_well_inside_the_gunicorn_worker_timeout():
         {"data": {"children": [], "after": "next"}},
         {"data": {"children": {}, "after": None}},
         {"data": {"children": [_post(1)], "after": 12}},
+        {"data": {"children": [_post(1)], "after": " "}},
         {"data": {"children": [_post(1), {"kind": "t3", "data": {}}], "after": None}},
     ],
 )
@@ -418,7 +419,13 @@ def test_cursor_cycle_across_refresh_fails_once_and_allows_retry(
     assert store.get_user(token_user.id).last_sync_at == last
     assert not store.get_user(token_user.id).sync_in_progress
     assert not store.get_item(token_user.id, "p3")
-    assert len(reddit_server.to(SAVED)) == 4
+    requests = reddit_server.to(SAVED)
+    assert len(requests) == 4
+    assert (
+        requests[2]["target"]
+        == requests[3]["target"]
+        == "/user/testuser/saved?limit=100&after=t3_p2"
+    )
     assert (
         app.state.db.one("SELECT count(*) n FROM runs WHERE status='failed'")["n"] == 1
     )
