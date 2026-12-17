@@ -16,6 +16,7 @@ from .sync import sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(guard.same_origin)])
 PER_PAGE = 20
+SEARCH_PAGE = 100
 
 
 def last_failure() -> dict | None:
@@ -163,18 +164,27 @@ def search(request: Request, q: str = "", archived: int = 0):
     if user is None:
         return RedirectResponse("/", status_code=302)
     query = q.lower()
-    total, items = (
-        store.search_items(user.id, query, archived=bool(archived))
-        if query
-        else (0, [])
-    )
+    page = pages.page_number(request)
+
+    def read(offset):
+        return store.search_items(
+            user.id, query, limit=SEARCH_PAGE, archived=bool(archived), offset=offset
+        )
+
+    total, items = read((page - 1) * SEARCH_PAGE) if query else (0, [])
+    pg = pages.pager(page, SEARCH_PAGE, total)
+    if query and pg.page != page:  # the last live item on this page was archived
+        _, items = read(pg.offset)
+    filters = {"q": q, "archived": "1" if archived else None}
     return render(
         request,
         "search.html",
         "saved",
         items=items,
         query=query,
-        total=total,
+        pg=pg,
+        filters=filters,
+        here=pages.href("/search", filters, page=pg.page if pg.page > 1 else None),
         show_archived=bool(archived),
     )
 
