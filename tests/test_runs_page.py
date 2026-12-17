@@ -25,10 +25,13 @@ def test_runs_page_lists_syncs_in_items(client, app, user):
 
 
 def test_run_now_started_and_busy(client, app, user, monkeypatch):
-    monkeypatch.setattr(sync, "synced", lambda *_a: True)
-    reply = client.post("/runs/now")
-    assert (reply.status_code, reply.headers["location"]) == (303, "/runs?run=started")
-    monkeypatch.undo()
+    with monkeypatch.context() as edits:
+        edits.setattr(sync, "synced", lambda *_a: True)
+        reply = client.post("/runs/now")
+        assert (reply.status_code, reply.headers["location"]) == (
+            303,
+            "/runs?run=started",
+        )
     with runs.only(app.state.db):  # Reddit is never asked: the sync is refused first
         reply = client.post("/runs/now")
         assert reply.headers["location"] == "/runs?run=busy"
