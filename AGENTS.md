@@ -31,6 +31,11 @@ docker-compose up --build   # run the webapp
 # after changing requirements.in (the fieldkit pin lives there); keep the tag, not the commit,
 # on the compiled fieldkit line, so Renovate moves both files together:
 uv pip compile requirements.in -o webapp/requirements.txt --python-version 3.15
+# tests, as CI runs them:
+uv venv --python 3.15 .venv && uv pip install -p .venv -r webapp/requirements.txt -r requirements-dev.txt
+.venv/bin/pytest -q
+# format only the files you changed: black rewrites webapp/categories.py, which is not black-clean
+black <changed files>
 ```
 
 ## Review rules
