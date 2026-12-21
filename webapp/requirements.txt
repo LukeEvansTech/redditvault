@@ -80,7 +80,7 @@ pydantic-core==2.50.5
     # via pydantic
 python-dateutil==4.0.0
     # via croniter
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via -r requirements.in
 pyyaml==6.0.4
     # via apprise
