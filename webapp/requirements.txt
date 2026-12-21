@@ -107,7 +107,7 @@ tzdata==2026.6
     # via
     #   -r requirements.in
     #   python-dateutil
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   apprise
     #   requests
