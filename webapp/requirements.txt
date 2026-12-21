@@ -111,5 +111,5 @@ urllib3==2.8.0
     # via
     #   apprise
     #   requests
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via -r requirements.in
