@@ -22,7 +22,28 @@ SECRETS = (
     "test-client-secret",
     "test-secret-key",
 )
-LONG = "Rack notes. " * 30  # longer than a list shows
+# Longer than a list shows, and Markdown as Reddit's API sends it: &, < and > escaped.
+LONG = (
+    "Rack notes. " * 20
+    + r"""
+
+For me it is
+
+\- **Patch panel** for the runs
+
+\- Shelf for the switch &amp; router
+
+&gt; Label both ends.
+
+1. Measure the [rails](https://example.org/rails).
+2. Fit the cage nuts:
+
+---
+
+    depth: 600
+    units: &lt;12&gt;
+"""
+)
 
 
 @pytest.fixture
@@ -34,7 +55,7 @@ def vault(app, user):
             "post",
             "examplehomelab",
             "Self-Hosting & Homelab",
-            "A tidy sample rack",
+            "A tidy sample rack & shelf",
         ),
         ("ex2", "comment", "examplehomelab", "Self-Hosting & Homelab", None),
         ("ex3", "post", "examplelinks", "Uncategorized", "A link to a sample page"),
@@ -58,7 +79,7 @@ def vault(app, user):
             score=10 + n,
             created_utc=datetime(2026, 1, 4 - n, 8, 0),
             synced_at=datetime(2026, 1, 5, 6, 0),
-            title=title,
+            title=title and title.replace("&", "&amp;"),
             selftext=LONG if rid == "ex1" else None,
             is_self=rid != "ex3",
             url="https://example.org/sample-page" if rid == "ex3" else None,

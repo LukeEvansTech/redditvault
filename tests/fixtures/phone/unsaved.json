@@ -8,7 +8,7 @@
     "subreddit": "examplehomelab",
     "subreddit_label": "r/examplehomelab",
     "category": "Self-Hosting & Homelab",
-    "title": "A tidy sample rack",
+    "title": "A tidy sample rack & shelf",
     "excerpt": "Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack not…",
     "author_text": "by u/sample_poster",
     "created_at": "2026-01-04T08:00:00Z",
@@ -33,7 +33,7 @@
     "review_action": "Mark reviewed",
     "unsave_action": null,
     "unsave_ask": null,
-    "text": "Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. ",
+    "text": "Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. \n\nFor me it is\n\n\\- **Patch panel** for the runs\n\n\\- Shelf for the switch & router\n\n> Label both ends.\n\n1. Measure the [rails](https://example.org/rails).\n2. Fit the cage nuts:\n\n---\n\n    depth: 600\n    units: <12>\n",
     "synced_at": "2026-01-05T06:00:00Z"
   }
 }
