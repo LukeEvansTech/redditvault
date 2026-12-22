@@ -58,7 +58,32 @@ def test_every_word_must_match_and_the_empty_list_names_the_search(client, items
         assert "Nothing matches “brulee filler”." in page, path
         assert 'id="results"' in page and 'class="title"' not in page, path
     got = client.get("/api/v1/search?q=brulee%20filler").json()
-    assert got["empty_text"] == "Nothing matches “brulee filler”."
+    said = "Nothing matches “brulee filler”."
+    assert got["empty_text"].startswith(f"{said} Archived items are not searched")
+    got = client.get("/api/v1/search?q=brulee%20filler&archived=1").json()
+    assert got["empty_text"] == said
+
+
+@pytest.mark.parametrize(
+    "path,narrow",
+    [
+        ("/", "subreddit=examplehomelab"),
+        ("/search", ""),
+        (CATEGORY, "type=comment"),
+        (CATEGORY, "status=reviewed"),
+        ("/api/v1/search", "subreddit=examplehomelab"),
+        ("/api/v1/categories/Self-Hosting%20%26%20Homelab", "kind=comment"),
+    ],
+)
+def test_an_empty_search_names_what_it_left_out(client, items, path, narrow):
+    archived = "Archived items are not searched: choose Show archived"
+    for also, filtered in (("", False), (narrow, bool(narrow))):
+        where = " with these filters" if filtered else ""
+        plain = client.get(f"{path}?q=nowhere&{also}").text
+        assert f"Nothing matches “nowhere”{where}. {archived}" in plain, also
+        shown = client.get(f"{path}?q=nowhere&archived=1&{also}").text
+        assert f"Nothing matches “nowhere”{where}." in shown, also
+        assert archived not in shown, also
 
 
 def test_a_link_post_is_found_by_the_address_it_shows(client, items, user):

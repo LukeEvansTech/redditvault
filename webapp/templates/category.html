@@ -23,7 +23,7 @@
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.no_results(search) if search else words.NO_MATCH) }}</div>
+<div class="panel">{{ fkp.empty(text=words.no_results(search, show_archived, (filter_type, filter_status) != ("all", "all")) if search else words.NO_MATCH) }}</div>
 {% endif %}
 </div>
 {% endblock %}

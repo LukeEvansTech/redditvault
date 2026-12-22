@@ -80,9 +80,15 @@ def search_text(n: int, query: str) -> str:
     return f"{count(n, 'result', sep=True)} for “{query}”"
 
 
-def no_results(query: str) -> str:
-    """A search that found nothing."""
-    return f"Nothing matches “{query}”."
+def no_results(query: str, archived: bool, filtered: bool = False) -> str:
+    """A search that found nothing, and what it left out."""
+    hidden = (
+        ""
+        if archived
+        else f" Archived items are not searched: choose {ARCHIVED['1']} to include them."
+    )
+    where = " with these filters" if filtered else ""
+    return f"Nothing matches “{query}”{where}.{hidden}"
 
 
 def nothing_saved(archived: bool) -> str:

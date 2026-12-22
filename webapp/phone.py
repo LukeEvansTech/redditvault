@@ -218,7 +218,8 @@ def category(name: str, request: Request) -> dict[str, Any]:
     )
     out["name"] = name
     out["count_text"] = words.category_text(len(rows), total)
-    empty = words.no_results(text) if text else words.NO_MATCH
+    filtered = (kind, status) != ("all", "all")
+    empty = words.no_results(text, archived, filtered) if text else words.NO_MATCH
     out["empty_text"] = None if rows else empty
     out["subreddits"] = [{"value": s, "label": f"r/{s}"} for s in subs]
     return out
@@ -238,7 +239,7 @@ def search(request: Request) -> dict[str, Any]:
     )
     out = api.paged([card(i) for i in rows], page, total, api.PER_PAGE)
     out["count_text"] = words.search_text(total, text)
-    out["empty_text"] = None if total else words.no_results(text)
+    out["empty_text"] = None if total else words.no_results(text, archived, bool(sub))
     return out
 
 
