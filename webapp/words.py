@@ -124,7 +124,10 @@ def title(item) -> str:
 
 def _own(item) -> str | None:
     # Reddit's API answers with &, < and > escaped, and the store keeps its answer as it came
-    return unescape((item.selftext if item.item_type == "post" else item.body) or "") or None
+    return (
+        unescape((item.selftext if item.item_type == "post" else item.body) or "")
+        or None
+    )
 
 
 def text(item) -> str | None:
