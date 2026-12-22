@@ -77,7 +77,7 @@ def test_every_word_must_match_and_the_empty_list_names_the_search(client, items
 )
 def test_an_empty_search_names_what_it_left_out(client, items, path, narrow):
     archived = "Archived items are not searched: choose Show archived"
-    for also, filtered in {("", False), (narrow, bool(narrow))}:
+    for also, filtered in (("", False), (narrow, bool(narrow))):
         where = " with these filters" if filtered else ""
         plain = client.get(f"{path}?q=nowhere&{also}").text
         assert f"Nothing matches “nowhere”{where}. {archived}" in plain, also
