@@ -23,9 +23,7 @@ SECRETS = (
     "test-secret-key",
 )
 # Longer than a list shows, and Markdown as Reddit's API sends it: &, < and > escaped.
-LONG = (
-    "Rack notes. " * 20
-    + r"""
+LONG = "Rack notes. " * 20 + r"""
 
 For me it is
 
@@ -43,7 +41,6 @@ For me it is
     depth: 600
     units: &lt;12&gt;
 """
-)
 
 
 @pytest.fixture
