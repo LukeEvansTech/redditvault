@@ -4,6 +4,7 @@
 
 from unittest.mock import patch
 
+import pytest
 from fieldkit import runs
 from webapp import store
 from webapp.sync import (
@@ -12,6 +13,8 @@ from webapp.sync import (
     sync_user_items,
     unsave_user_item,
 )
+
+pytestmark = pytest.mark.usefixtures("no_copies")
 
 
 def test_reddit_api_error():

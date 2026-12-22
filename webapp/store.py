@@ -7,6 +7,7 @@ Values keep SQLAlchemy's on-disk forms: a DateTime is naive UTC text with micros
 because the old schema had none in the file.
 """
 
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,7 +79,23 @@ CREATE INDEX IF NOT EXISTS ix_saved_items_created_utc ON saved_items (created_ut
 CREATE INDEX IF NOT EXISTS ix_saved_items_subreddit ON saved_items (subreddit);
 CREATE INDEX IF NOT EXISTS ix_saved_items_user_category ON saved_items (user_id, category);
 CREATE INDEX IF NOT EXISTS ix_saved_items_user_id ON saved_items (user_id);
+CREATE TABLE IF NOT EXISTS threads (
+    thread_id TEXT PRIMARY KEY,
+    copied DATETIME,
+    due DATETIME,
+    refused INTEGER NOT NULL DEFAULT 0,
+    comments INTEGER,
+    missing INTEGER,
+    data BLOB
+);
 """
+CUT = 2000  # saved text was once cut to this many characters
+# A thread young when it is copied is copied once more, when most of its talk is over.
+YOUNG, SETTLE = timedelta(days=30), timedelta(days=7)
+REFUSALS = (
+    3  # a thread Reddit refuses (gone, or private) is asked for this often, a day apart
+)
+_THREAD = re.compile(r"/comments/([a-z0-9]+)", re.I)
 
 _STAMP = "%Y-%m-%d %H:%M:%S.%f"
 _DATETIMES = {
@@ -89,6 +106,8 @@ _DATETIMES = {
     "last_used_at",
     "created_utc",
     "synced_at",
+    "copied",
+    "due",
 }
 _BOOLEANS = {"sync_in_progress", "is_active", "is_self", "reviewed", "archived"}
 _USER_FIELDS = {
@@ -565,3 +584,98 @@ def item_counts() -> dict:
         "FROM saved_items"
     )
     return dict(row)
+
+
+# Copies of threads
+
+
+def thread_id(item: Any) -> str | None:
+    """The id of the thread an item belongs to: a post's own, a comment's from its address."""
+    if item.item_type == "post":
+        return str(item.reddit_id)
+    found = _THREAD.search(item.permalink)
+    return found.group(1) if found else None
+
+
+def thread_items(user_id: int, thread: str) -> list[Record]:
+    """The saved items in one thread."""
+    rows = get_db().all(
+        "SELECT * FROM saved_items WHERE user_id = ? AND (reddit_id = ? OR permalink LIKE ?)",
+        user_id,
+        thread,
+        f"%/comments/{thread}%",
+    )
+    return [i for i in map(_read, rows) if thread_id(i) == thread]
+
+
+def due_threads(user_id: int) -> list[str]:
+    """The threads to copy now, those of live items first, newest first."""
+    db = get_db()
+    now = _stamp(datetime.utcnow())
+    settled = {
+        r["thread_id"]
+        for r in db.all(
+            "SELECT thread_id FROM threads WHERE due IS NULL OR due > ?", now
+        )
+    }
+    items = db.all(
+        "SELECT item_type, reddit_id, permalink FROM saved_items WHERE user_id = ?"
+        " ORDER BY coalesce(archived, 0), created_utc DESC",
+        user_id,
+    )
+    ids = dict.fromkeys(thread_id(_read(r)) for r in items)
+    return [i for i in ids if i and i not in settled]
+
+
+def copied_threads() -> set[str]:
+    """The threads the vault holds a copy of."""
+    rows = get_db().all("SELECT thread_id FROM threads WHERE copied IS NOT NULL")
+    return {r["thread_id"] for r in rows}
+
+
+def get_thread(thread: str) -> Record | None:
+    """A thread's row, or None."""
+    return _read(get_db().one("SELECT * FROM threads WHERE thread_id = ?", thread))
+
+
+def put_thread(
+    thread: str, data: bytes, comments: int, missing: int, created: datetime
+) -> None:
+    """Store a copy. A first copy of a young thread is due again once it has settled."""
+    now = datetime.utcnow()
+    row = get_thread(thread)
+    again = (row is None or row.copied is None) and now - created < YOUNG
+    get_db().run(
+        "INSERT OR REPLACE INTO threads (thread_id, copied, due, comments, missing, data)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        thread,
+        _stamp(now),
+        _stamp(now + SETTLE) if again else None,
+        comments,
+        missing,
+        data,
+    )
+
+
+def refuse_thread(thread: str) -> None:
+    """Reddit would not give this thread: ask again tomorrow, and after REFUSALS stop. A copy
+    already held stays."""
+    get_db().run(
+        "INSERT INTO threads (thread_id, due, refused) VALUES (?1, ?2, 1)"
+        " ON CONFLICT (thread_id) DO UPDATE SET refused = refused + 1,"
+        " due = CASE WHEN refused + 1 < ?3 THEN ?2 END",
+        thread,
+        # an hour short of a day, so the next daily sync asks
+        _stamp(datetime.utcnow() + timedelta(hours=23)),
+        REFUSALS,
+    )
+
+
+def mend_text(item: Record, whole: str) -> None:
+    """Replace a saved text that was cut at CUT with the whole of it."""
+    column = "selftext" if item.item_type == "post" else "body"
+    held = getattr(item, column) or ""
+    if len(held) == CUT and len(whole) > CUT and whole.startswith(held):
+        get_db().run(
+            f"UPDATE saved_items SET {column} = ? WHERE id = ?", whole, item.id
+        )

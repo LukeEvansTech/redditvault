@@ -10,13 +10,14 @@ from fastapi.templating import Jinja2Templates
 from fieldkit import guard, pages
 from fieldkit import reddit as reddit_links
 
-from . import runtime, store, words
+from . import runtime, store, threads, words
 from .auth import flash
 from .sync import sync_running, unsave_user_item
 
 router = APIRouter(dependencies=[Depends(guard.same_origin)])
 PER_PAGE = 20
 SEARCH_PAGE = 100
+COPY_PAGE = 50  # top-level comments, each with everything below it
 
 
 def last_failure() -> dict | None:
@@ -60,6 +61,7 @@ def render(request: Request, template: str, nav: str, **ctx):
         "nav": nav,
         "user": user,
         "syncing": sync_running(),
+        "copied": store.copied_threads(),
         "notices": notices(request),
         "version": runtime.common.version,
         # The shared links refuse a path with spaces, which a category name can have.
@@ -80,7 +82,7 @@ pages.register(
         ("notifications", "Notifications", "/notifications"),
     ],
 )
-templates.env.globals["words"] = words
+templates.env.globals.update(words=words, thread_id=store.thread_id)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -106,6 +108,7 @@ def index(
         "index.html",
         "saved",
         last_failure=last_failure(),
+        to_copy=len(store.due_threads(user.id)),
         categories=[  # linked chips for the shared macro
             {
                 "text": c["name"],
@@ -193,6 +196,41 @@ def search(request: Request, q: str = "", archived: int = 0):
         filters=filters,
         here=pages.href("/search", filters, page=pg.page if pg.page > 1 else None),
         show_archived=bool(archived),
+    )
+
+
+@router.get("/item/{item_id}/copy", response_class=HTMLResponse)
+def saved_copy(request: Request, item_id: str):
+    """The vault's own copy of the thread an item belongs to."""
+    user = store.find_user()
+    if user is None:
+        return RedirectResponse("/", status_code=302)
+    item = store.get_item(user.id, item_id)
+    thread = item and store.thread_id(item)
+    row = store.get_thread(thread) if thread else None
+    copy = threads.load(thread) if thread else None
+    if row is None or copy is None:
+        raise pages.not_found(words.NO_COPY, "Open Saved", "/")
+    under = threads.replies(copy)
+    tops = under.get("", [])
+    pg = pages.pager(pages.page_number(request), COPY_PAGE, len(tops))
+    saved_page = None  # the page of the conversation a saved comment is on
+    if item_id in copy["comments"]:
+        top = threads.top_of(copy, item_id)
+        at = next(n for n, c in enumerate(tops) if c["id"] == top)
+        saved_page = at // COPY_PAGE + 1
+    return render(
+        request,
+        "copy.html",
+        "saved",
+        item=item,
+        row=row,
+        post=copy["post"],
+        rows=list(threads.rows(tops[pg.offset : pg.offset + COPY_PAGE], under)),
+        pg=pg,
+        saved_page=saved_page,
+        prose=threads.prose,
+        written=threads.when,
     )
 
 

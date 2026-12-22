@@ -39,6 +39,14 @@ UNSAVED = "Unsaved on Reddit. Kept here as archived."
 ALREADY_ARCHIVED = "This item is already unsaved and archived."
 CHANGED = "This item changed since the page was loaded. Nothing was changed."
 
+COPY = "Saved copy"
+NO_COPY = "No saved copy of this thread yet"
+SAVED_COMMENT = "The comment you saved"
+IN_THREAD = "Show it in the conversation"
+CONVERSATION = "Conversation"
+NO_COMMENTS = "Nobody had commented when this was copied."
+SAVED_BADGE = "saved"
+
 SYNC_NOW = "Sync now"
 SYNC_STARTED = "Sync started."
 SYNC_RUNNING = "A sync is already running."
@@ -73,6 +81,16 @@ def category_text(shown: int, total: int) -> str:
     """A category's count: what the filters let through of all it holds.
     The page's heading and the phone both show it."""
     return f"{count(shown, sep=True)} of {count(total, 'item', sep=True)}"
+
+
+def copying_text(left: int) -> str:
+    """The home page's line while threads wait to be copied."""
+    return f"{count(left, 'thread', sep=True)} still to copy"
+
+
+def missing_text(n: int) -> str:
+    """Under a copy: comments Reddit listed and would not give."""
+    return f"Not in this copy: {count(n, 'comment', sep=True)} Reddit listed but did not give, usually removed ones."
 
 
 def search_text(n: int, query: str) -> str:
@@ -153,7 +171,22 @@ def kind(item) -> str:
 
 def points(item) -> str:
     """'42 pts'."""
-    return f"{item.score} pts"
+    return score_text(item.score)
+
+
+def score_text(score: int) -> str:
+    """'42 pts', for a score on its own."""
+    return f"{score} pts"
+
+
+def by(name: str | None) -> str:
+    """'by u/name', for a name on its own."""
+    return f"by u/{name or '[deleted]'}"
+
+
+def copied_text(comments: int) -> str:
+    """Above a copy, before the time it was made."""
+    return f"The post and {count(comments, 'comment', sep=True)}, copied"
 
 
 def unreviewed_text(n: int) -> str:
@@ -168,7 +201,7 @@ def archived_text(n: int) -> str:
 
 def author(item) -> str:
     """'by u/name'."""
-    return f"by u/{item.author or '[deleted]'}"
+    return by(item.author)
 
 
 def review_action(item) -> str:

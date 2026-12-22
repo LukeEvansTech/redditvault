@@ -18,6 +18,8 @@ from webapp.reddit import RedditAPIError
 
 from .conftest import wait_idle
 
+pytestmark = pytest.mark.usefixtures("no_copies")
+
 
 @contextmanager
 def held_sync():

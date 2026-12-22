@@ -21,7 +21,8 @@ and the phone, as fieldkit's `APP.md` allows an app that differs.
   `python -m webapp serve` is what the image runs;
   `python -m webapp sync [--full] [--no-notify]` runs one sync; the app also runs one daily
   and on Sync now, all behind the run lock; `python -m webapp push-test` sends a test alert), `store.py` (SQLite through fieldkit.db),
-  `categories.py`, `config.py`.
+  `threads.py` (the copies of whole threads: joining a newer to an older, and the rows of
+  `/item/<id>/copy`), `categories.py`, `config.py`.
 - `Dockerfile`, `docker-compose.yml` — container build/run for the webapp.
 
 ## Commands
@@ -45,6 +46,14 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 - **A failed sync is not an empty one.** A sync that cannot read Reddit records the error on
   its run and its `reddit` source; nothing stored is archived or removed because a read
   failed.
+- **A copy never loses words.** Every sync ends by copying the threads that are due
+  (`store.due_threads`): each saved item's whole thread once, and a young one again a week
+  later. `threads.join` keeps from the older copy whatever Reddit now shows as deleted or
+  removed. Reddit's `morechildren` caps its answers without saying so, so an id it leaves out is
+  asked for again before it counts as missing.
+- **Copying cannot fail a sync.** A refused thread (403, 404) is asked for three times, a day
+  apart. Any other failure leaves the thread due, stops the copying after three in a row, and
+  is on the run as the source `threads`, so the run reads as partial.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
 - **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`

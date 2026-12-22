@@ -30,7 +30,7 @@
   label=words.FILTER_LABELS.subreddit) }}
 {% endif %}
 
-<p class="muted">{{ fkp.count(pg.total, "item", sep=true) }}{{ words.INCLUDING_ARCHIVED if show_archived }}</p>
+<p class="muted">{{ fkp.count(pg.total, "item", sep=true) }}{{ words.INCLUDING_ARCHIVED if show_archived }}{% if to_copy %} · {{ words.copying_text(to_copy) }}{% endif %}</p>
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}

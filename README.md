@@ -93,6 +93,13 @@ starts, one more if a scheduled time passed while it was down. **Sync now** and
 connecting Reddit start a sync in the background and return at once. Every
 trigger takes the same lock, so two syncs never overlap. A sync never
 un-archives an item, and a failed sync is recorded as failed in the run ledger.
+
+Each sync ends by copying the whole thread of every saved item that has no copy yet: the
+post and every comment Reddit gives, compressed in the database. A thread under a month old
+is copied once more a week later, and words since deleted on Reddit are kept from the first
+copy. **Saved copy** on an item opens it. The first sync after an upgrade copies every
+thread, which takes hours for a large vault; if it is cut off, the next sync carries on.
+Images and videos are not copied.
 There are no API keys. Besides its pages, `/health` and `/metrics`, the app
 answers JSON for a phone app under `/api/v1` (`webapp/phone.py`): the same lists,
 filters, words and writes as the pages, plus the sync's status and runs. The

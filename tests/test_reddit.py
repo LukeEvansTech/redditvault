@@ -20,6 +20,8 @@ from webapp.sync import RedditSyncService, sync_user_items, unsave_user_item
 
 from .test_sync import _post
 
+pytestmark = pytest.mark.usefixtures("no_copies")
+
 TOKEN = "tok-SECRET-123"
 REFRESH = "ref-SECRET-456"
 UA = "TestAgent/1.0"

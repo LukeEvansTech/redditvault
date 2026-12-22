@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}{{ words.title(item) }}{% endblock %}
+{% block main %}
+{{ fkp.page_head(words.title(item), level=1, crumbs=[("Saved", "/"), (words.COPY, "")]) }}
+<p class="muted">{{ words.copied_text(row.comments) }} {{ fkp.when(row.copied) }}
+  · <a href="{{ reddit_link(item.permalink) }}" target="_blank" rel="noopener noreferrer">{{ words.OPEN }}</a></p>
+{% macro facts(entry) -%}
+<div class="tags small">
+  <span>{{ words.by(entry.author) }}</span>
+  {{ fkp.day(written(entry)) }}
+  <span class="num">{{ words.score_text(entry.score or 0) }}</span>
+  {% if entry.id == item.reddit_id %}{{ fkp.badge(words.SAVED_BADGE, words.REVIEWED_TONE) }}{% endif %}
+</div>
+{%- endmacro %}
+{% if item.item_type == "comment" %}
+<section class="panel" aria-labelledby="mine">
+  {% call fkp.panel_head(words.SAVED_COMMENT, id="mine") %}
+  {% if saved_page %}<a class="btn" href="?page={{ saved_page }}#{{ item.reddit_id }}">{{ words.IN_THREAD }}</a>{% endif %}
+  {% endcall %}
+  <div class="pad prose">{{ prose(item.body) }}</div>
+</section>
+{% endif %}
+<section class="panel" aria-label="Post">
+  <div class="pad stack">
+    {{ facts(post) }}
+    {% if post.selftext %}<div class="prose">{{ prose(post.selftext) }}</div>{% endif %}
+    {% if post.url and not post.is_self %}<div class="prose">{{ prose(post.url) }}</div>{% endif %}
+  </div>
+</section>
+<section class="panel" aria-labelledby="talk">
+  {{ fkp.panel_head(words.CONVERSATION, row.comments, "comment", id="talk", sep=true) }}
+  {% if rows %}
+  <div class="pad stack">
+    {%- set ns = namespace(depth=0) %}
+    {% for depth, comment in rows %}
+    {% for _ in range(ns.depth - depth) %}</blockquote>{% endfor %}
+    {% for _ in range(depth - ns.depth) %}<blockquote class="stack">{% endfor %}
+    {% set ns.depth = depth %}
+    <article id="{{ comment.id }}">
+      {{ facts(comment) }}
+      <div class="prose">{{ prose(comment.body) }}</div>
+    </article>
+    {% endfor %}
+    {% for _ in range(ns.depth) %}</blockquote>{% endfor %}
+  </div>
+  {% else %}{{ fkp.empty(text=words.NO_COMMENTS) }}{% endif %}
+</section>
+{% if row.missing %}<p class="muted">{{ words.missing_text(row.missing) }}</p>{% endif %}
+{{ fkp.pager(pg, path, request.query_params, "threads") }}
+{% endblock %}
