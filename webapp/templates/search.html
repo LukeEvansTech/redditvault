@@ -4,11 +4,12 @@
 {% block title %}Search{% endblock %}
 {% block main %}
 {{ fkp.page_head("Search", level=1, crumbs=[("Saved", "/"), ("Search", "")]) }}
-<form class="panel filters" method="get" action="/search">
+<form class="panel filters" method="get" action="/search" data-live="results">
   {{ fkp.text("q", words.FILTER_LABELS.search, query, "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
   {{ fkp.buttons(label=words.FILTER_LABELS.search) }}
 </form>
+<div class="stack" id="results">
 {{ fkp.filter_links(path, filters, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 {% if query %}
@@ -17,7 +18,8 @@
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {{ fkp.pager(pg, path, filters, "results") }}
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.NO_RESULTS) }}</div>
+<div class="panel">{{ fkp.empty(text=words.no_results(query)) }}</div>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

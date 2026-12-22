@@ -85,17 +85,22 @@ templates.env.globals["words"] = words
 
 @router.get("/", response_class=HTMLResponse)
 def index(
-    request: Request, subreddit: str | None = None, page: int = 1, archived: int = 0
+    request: Request,
+    subreddit: str | None = None,
+    page: int = 1,
+    archived: int = 0,
+    q: str = "",
 ):
     """Home: the categories, and the saved items newest first."""
+    q = q.strip()
     user = store.find_user()
     if user is None:
         return render(request, "connect.html", "saved")
     show = bool(archived)
-    found = store.items_page(user.id, subreddit, page, PER_PAGE, show)
+    found = store.items_page(user.id, subreddit, page, PER_PAGE, show, text=q)
     pg = pages.pager(page, PER_PAGE, found.total)
     if pg.page != found.page:  # the last item of a page was just archived
-        found = store.items_page(user.id, subreddit, pg.page, PER_PAGE, show)
+        found = store.items_page(user.id, subreddit, pg.page, PER_PAGE, show, text=q)
     return render(
         request,
         "index.html",
@@ -117,6 +122,7 @@ def index(
         items=found.items,
         pg=pg,
         current_subreddit=subreddit,
+        search=q,
         show_archived=show,
     )
 
@@ -131,11 +137,12 @@ def category(  # pylint: disable=too-many-arguments,too-many-positional-argument
     archived: int = 0,
 ):
     """One category, all items."""
+    q = q.strip()
     user = store.find_user()
     if user is None:
         return RedirectResponse("/", status_code=302)
     total, items, subreddits = store.category_items(
-        user.id, name, type, status, q.lower(), bool(archived)
+        user.id, name, type, status, q, bool(archived)
     )
     # A category whose every item is archived still exists; a name no item carries does not.
     if not total and name not in {
@@ -152,7 +159,7 @@ def category(  # pylint: disable=too-many-arguments,too-many-positional-argument
         subreddits=[f"r/{s}" for s in subreddits],
         filter_type=type,
         filter_status=status,
-        search=q.lower(),
+        search=q,
         show_archived=bool(archived),
     )
 
@@ -163,7 +170,7 @@ def search(request: Request, q: str = "", archived: int = 0):
     user = store.find_user()
     if user is None:
         return RedirectResponse("/", status_code=302)
-    query = q.lower()
+    query = q.strip()
     page = pages.page_number(request)
 
     def read(offset):

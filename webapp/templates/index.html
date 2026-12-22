@@ -8,11 +8,13 @@
 {% set said %}{{ words.failure(last_failure.error) }}{% if last_failure.reconnect %} Reddit may need <a href="/auth/login">{{ words.RECONNECT_LINK }}</a>.{% endif %}{% endset %}
 {{ fkp.notices([("bad", said)]) }}
 {% endif %}
-<form class="panel filters" method="get" action="/search">
-  {{ fkp.text("q", words.FILTER_LABELS.search, "", "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
+<form class="panel filters" method="get" action="/" data-live="results">
+  {{ fkp.text("q", words.FILTER_LABELS.search, search, "search", true, placeholder=words.FILTER_LABELS.search_hint) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
+  {% if current_subreddit %}<input type="hidden" name="subreddit" value="{{ current_subreddit }}">{% endif %}
   {{ fkp.buttons(label=words.FILTER_LABELS.search) }}
 </form>
+<div class="stack" id="results">
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
@@ -32,8 +34,9 @@
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.nothing_saved(show_archived)) }}</div>
+<div class="panel">{{ fkp.empty(text=words.no_results(search) if search else words.nothing_saved(show_archived)) }}</div>
 {% endif %}
 
 {{ fkp.pager(pg, path, request.query_params, "items") }}
+</div>
 {% endblock %}

@@ -117,7 +117,7 @@ def test_home_category_chips_link_and_count(client, user, saved_item):
         in html
     )
     assert 'href="/category/Tech?archived=1"' in client.get("/?archived=1").text
-    assert "1,200 results for “title t”" in client.get("/search?q=title%20t").text
+    assert "1,201 results for “title t”" in client.get("/search?q=title%20t").text
 
 
 def test_category_without_an_account_goes_home(client):

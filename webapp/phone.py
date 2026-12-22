@@ -69,7 +69,7 @@ def _query(request: Request, required: bool) -> str:
     text = request.query_params.get("q", "").strip()
     if len(text) > MAX_QUERY or (required and not text):
         raise api.Problem(400, f"q must be 1 to {MAX_QUERY} characters")
-    return text.lower()
+    return text
 
 
 def card(item: Any, full: bool = False) -> dict[str, Any]:
@@ -218,14 +218,15 @@ def category(name: str, request: Request) -> dict[str, Any]:
     )
     out["name"] = name
     out["count_text"] = words.category_text(len(rows), total)
-    out["empty_text"] = None if rows else words.NO_MATCH
+    empty = words.no_results(text) if text else words.NO_MATCH
+    out["empty_text"] = None if rows else empty
     out["subreddits"] = [{"value": s, "label": f"r/{s}"} for s in subs]
     return out
 
 
 @router.get("/search")
 def search(request: Request) -> dict[str, Any]:
-    """Search titles, text and subreddits, newest first; optionally in one subreddit. Like the
+    """Search what the lists show and an item's whole text, newest first; optionally in one subreddit. Like the
     page's search it has no type or status filter, so those are refused."""
     _only(request, "archived", "q", "subreddit")
     user, archived = _owner(), _archived(request)
@@ -237,7 +238,7 @@ def search(request: Request) -> dict[str, Any]:
     )
     out = api.paged([card(i) for i in rows], page, total, api.PER_PAGE)
     out["count_text"] = words.search_text(total, text)
-    out["empty_text"] = None if total else words.NO_RESULTS
+    out["empty_text"] = None if total else words.no_results(text)
     return out
 
 

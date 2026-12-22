@@ -3,16 +3,18 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
+<div id="head">
 {{ fkp.page_head(name, words.category_text(items | length, total), level=1,
   crumbs=[("Saved", "/"), (name, "")]) }}
-
-<form class="panel filters" method="get">
+</div>
+<form class="panel filters" method="get" data-live="head results">
   {{ fkp.select("type", words.FILTER_LABELS.type, words.KINDS.items(), filter_type) }}
   {{ fkp.select("status", words.FILTER_LABELS.status, words.STATUSES.items(), filter_status) }}
   {{ fkp.text("q", words.FILTER_LABELS.category_search, search, "search", true) }}
   {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
-  {{ fkp.buttons(path if (filter_type, filter_status, search) != ("all", "all", "") else "") }}
+  {{ fkp.buttons(path) }}
 </form>
+<div class="stack" id="results">
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
 
@@ -21,6 +23,7 @@
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.NO_MATCH) }}</div>
+<div class="panel">{{ fkp.empty(text=words.no_results(search) if search else words.NO_MATCH) }}</div>
 {% endif %}
+</div>
 {% endblock %}
