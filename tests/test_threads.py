@@ -165,7 +165,6 @@ def test_a_refused_thread_is_asked_for_three_times(vault, reddit_server, app, st
         assert len(reddit_server.to("GET /comments/abc123")) == n
         sync_user_items(vault.id)  # not due again the same day
         assert len(reddit_server.to("GET /comments/abc123")) == n
-        assert last_run(app) == ("success", {"reddit": None})
         app.state.db.run(
             "UPDATE threads SET due = '2020-01-01 00:00:00.000000' WHERE due IS NOT NULL"
         )
@@ -208,7 +207,106 @@ def test_an_outage_stops_the_copying_and_is_on_the_run(vault, reddit_server, app
     assert last_run(app) == ("partial", {"reddit": None, "threads": "API error: 503"})
     asked = [r for r in reddit_server.requests if r["path"].startswith("/comments/")]
     assert len(asked) == 3
-    assert len(store.due_threads(vault.id)) == 5
+    # the three asked for wait until tomorrow; the rest go on with the next sync
+    assert len(store.due_threads(vault.id)) == 2
+
+
+def test_threads_that_keep_failing_do_not_hold_up_the_others(vault, reddit_server, app):
+    for rid in ("bad1", "bad2"):
+        _save(vault, rid)
+    for rid in ("abc123", "bad1", "bad2"):
+        reddit_server.on(f"GET /comments/{rid}", (500, {}, {}))
+    sync_user_items(vault.id)
+    make_due(app)
+    _save(vault, "older", created_utc=datetime(2015, 1, 1))
+    reddit_server.on("GET /comments/older", page(post={"id": "older"}))
+    sync_user_items(vault.id)
+    assert store.copied_threads() == {"older"}
+
+
+def test_a_thread_is_put_off_before_it_is_read(vault, reddit_server, monkeypatch):
+    """A read that takes the process down is not the first thing the restart does."""
+
+    def killed(*args):
+        raise SystemExit
+
+    monkeypatch.setattr("webapp.sync.reddit.thread", killed)
+    with pytest.raises(SystemExit):
+        sync_user_items(vault.id)
+    assert store.due_threads(vault.id) == []
+
+
+def test_a_thread_that_cannot_be_stored_costs_only_itself(
+    vault, reddit_server, app, monkeypatch
+):
+    _save(vault, "p1")
+    reddit_server.on("GET /comments/p1", page(post={"id": "p1"}))
+    keep = threads.keep
+
+    def odd(user_id, thread_id, *found):
+        if thread_id == "abc123":
+            raise ValueError("odd")
+        keep(user_id, thread_id, *found)
+
+    monkeypatch.setattr(threads, "keep", odd)
+    assert sync_user_items(vault.id)["status"] == "success"
+    assert store.copied_threads() == {"p1"}
+    assert last_run(app)[1]["threads"] == "A thread could not be stored (ValueError)"
+
+
+def test_a_failure_part_way_keeps_what_was_read(vault, reddit_server, app):
+    reddit_server.on(
+        "GET /comments/abc123", page(comment("c1"), stub("t3_abc123", "c2"))
+    )
+    reddit_server.on(MORE, (500, {}, {}), things(comment("c2")))
+    sync_user_items(vault.id)
+    assert set(copy()["comments"]) == {"c1"}
+    assert store.get_thread("abc123").missing == 1
+    assert last_run(app)[1]["threads"] == "API error: 500"
+    make_due(app)
+    sync_user_items(vault.id)
+    assert set(copy()["comments"]) == {"c1", "c2"}
+
+
+def test_a_part_reddit_refuses_does_not_refuse_the_thread(vault, reddit_server, app):
+    reddit_server.on(
+        "GET /comments/abc123",
+        page(comment("c1", replies=[stub("t1_c1")])),
+        (404, {}, {}),
+    )
+    sync_user_items(vault.id)
+    assert set(copy()["comments"]) == {"c1"}
+    assert store.get_thread("abc123").refused == 0
+    assert last_run(app) == ("success", {"reddit": None})
+
+
+def test_a_huge_thread_stops_at_the_limit(vault, reddit_server, monkeypatch):
+    monkeypatch.setattr("webapp.reddit.MAX_COMMENTS", 2)
+    reddit_server.on(
+        "GET /comments/abc123",
+        page(comment("c1"), comment("c2"), stub("t3_abc123", "c3", "c4")),
+    )
+    sync_user_items(vault.id)
+    assert (
+        store.get_thread("abc123").comments,
+        store.get_thread("abc123").missing,
+    ) == (
+        2,
+        2,
+    )
+    assert not reddit_server.to(MORE)
+
+
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "[ Removed by Reddit ]",
+        "[ Removed by Reddit in response to a copyright notice. ]",
+    ],
+)
+def test_reddits_own_removal_notice_replaces_nothing(notice):
+    old = {"title": "A", "body": "words"}
+    assert threads.join(old, {"title": notice, "body": notice}) == old
 
 
 @pytest.mark.parametrize(
@@ -226,7 +324,7 @@ def test_an_answer_that_is_not_the_thread_stores_nothing(
 ):
     reddit_server.on("GET /comments/abc123", (200, {}, answer))
     sync_user_items(vault.id)
-    assert store.get_thread("abc123") is None
+    assert threads.load("abc123") is None and not store.copied_threads()
     assert last_run(app)[1]["threads"] == "Reddit returned an invalid thread."
 
 

@@ -609,22 +609,21 @@ def thread_items(user_id: int, thread: str) -> list[Record]:
 
 
 def due_threads(user_id: int) -> list[str]:
-    """The threads to copy now, those of live items first, newest first."""
+    """The threads to copy now: those never asked for (live items first, newest first), then the
+    rest in the order they fell due, so one that keeps failing never holds up the others.
+    """
     db = get_db()
     now = _stamp(datetime.utcnow())
-    settled = {
-        r["thread_id"]
-        for r in db.all(
-            "SELECT thread_id FROM threads WHERE due IS NULL OR due > ?", now
-        )
-    }
+    asked = db.all("SELECT thread_id, due FROM threads ORDER BY due")
+    known = {r["thread_id"] for r in asked}
     items = db.all(
         "SELECT item_type, reddit_id, permalink FROM saved_items WHERE user_id = ?"
         " ORDER BY coalesce(archived, 0), created_utc DESC",
         user_id,
     )
     ids = dict.fromkeys(thread_id(_read(r)) for r in items)
-    return [i for i in ids if i and i not in settled]
+    again = [r["thread_id"] for r in asked if r["due"] and r["due"] <= now]
+    return [i for i in ids if i and i not in known] + [i for i in again if i in ids]
 
 
 def copied_threads() -> set[str]:
@@ -657,17 +656,26 @@ def put_thread(
     )
 
 
-def refuse_thread(thread: str) -> None:
-    """Reddit would not give this thread: ask again tomorrow, and after REFUSALS stop. A copy
-    already held stays."""
+def postpone_thread(thread: str) -> None:
+    """Leave this thread for tomorrow. Written before each read, so one that fails, or that
+    takes the process down with it, does not come first again; a stored copy sets its own.
+    """
     get_db().run(
-        "INSERT INTO threads (thread_id, due, refused) VALUES (?1, ?2, 1)"
-        " ON CONFLICT (thread_id) DO UPDATE SET refused = refused + 1,"
-        " due = CASE WHEN refused + 1 < ?3 THEN ?2 END",
+        "INSERT INTO threads (thread_id, due) VALUES (?, ?)"
+        " ON CONFLICT (thread_id) DO UPDATE SET due = excluded.due",
         thread,
         # an hour short of a day, so the next daily sync asks
         _stamp(datetime.utcnow() + timedelta(hours=23)),
+    )
+
+
+def refuse_thread(thread: str) -> None:
+    """Reddit would not give this thread: after REFUSALS stop asking. A copy held stays."""
+    get_db().run(
+        "UPDATE threads SET refused = refused + 1,"
+        " due = CASE WHEN refused + 1 < ? THEN due END WHERE thread_id = ?",
         REFUSALS,
+        thread,
     )
 
 

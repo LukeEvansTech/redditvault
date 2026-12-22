@@ -14,14 +14,20 @@ from fieldkit import markdown
 from . import store
 
 # What Reddit puts in place of words and names that are gone.
-GONE = {"[deleted]", "[removed]", "[deleted by user]", "[ Removed by Reddit ]"}
+GONE = ("[deleted]", "[removed]", "[deleted by user]")
+GONE_NOTICE = "[ Removed by Reddit"  # then a reason, or the closing bracket
 _WORDS = ("author", "title", "selftext", "body")
 MAX_DEPTH = 8  # replies below this are drawn at it, so a deep thread stays readable
 
 
+def gone(text: str | None) -> bool:
+    """Whether Reddit put this in place of what was written."""
+    return text in GONE or str(text).startswith(GONE_NOTICE)
+
+
 def join(old: dict, new: dict) -> dict:
     """The newer copy of a post or comment, keeping from the older what is gone from Reddit."""
-    kept = {k: old[k] for k in _WORDS if k in old and new.get(k) in GONE}
+    kept = {k: old[k] for k in _WORDS if k in old and gone(new.get(k))}
     return {**old, **new, **kept}
 
 

@@ -49,11 +49,13 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 - **A copy never loses words.** Every sync ends by copying the threads that are due
   (`store.due_threads`): each saved item's whole thread once, and a young one again a week
   later. `threads.join` keeps from the older copy whatever Reddit now shows as deleted or
-  removed. Reddit's `morechildren` caps its answers without saying so, so an id it leaves out is
-  asked for again before it counts as missing.
-- **Copying cannot fail a sync.** A refused thread (403, 404) is asked for three times, a day
-  apart. Any other failure leaves the thread due, stops the copying after three in a row, and
-  is on the run as the source `threads`, so the run reads as partial.
+  removed. Reddit's `morechildren` caps its answers without saying so, so a comment it leaves
+  out is asked for again before it counts as missing.
+- **One bad thread never holds up the others, or the sync.** Each is put off to tomorrow before
+  it is read, so a failure sends it to the back. A refused one (403, 404) is dropped after three
+  tries. Any other failure is on the run as the source `threads`, so the run reads as partial,
+  and three in a row stop the copying for that sync. A thread that fails part way keeps what was
+  read.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
 - **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`

@@ -140,9 +140,10 @@ class RedditSyncService:
 
     def copy_threads(self) -> str | None:
         """Copy every thread that is due. Returns why some could not be read, or None; those
-        stay due, so the next sync carries on from here."""
+        are asked for again tomorrow."""
         error, in_a_row = None, 0
         for thread_id in store.due_threads(self.user.id):
+            store.postpone_thread(thread_id)
             try:
                 self._copy_thread(thread_id)
                 in_a_row = 0
@@ -152,8 +153,15 @@ class RedditSyncService:
                     continue
                 error = str(e)
                 in_a_row += 1
-                if in_a_row == 3:  # Reddit is down or limiting: leave the rest
-                    break
+            except (
+                Exception
+            ) as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
+                # One odd thread must not cost the others.
+                log.error("Thread %s not copied: %s", thread_id, type(e).__name__)
+                error = f"A thread could not be stored ({type(e).__name__})"
+                in_a_row += 1
+            if in_a_row == 3:  # Reddit is down or limiting: leave the rest
+                break
             self.cfg.sleep(0.5)
         return error
 
@@ -164,7 +172,11 @@ class RedditSyncService:
             if not self._refresh():
                 raise
             found = reddit.thread(self.cfg, self._token, thread_id)
-        threads.keep(self.user.id, thread_id, *found)
+        *copy, stopped = found
+        threads.keep(self.user.id, thread_id, *copy)
+        if stopped:  # what was read is kept, and the rest is asked for tomorrow
+            store.postpone_thread(thread_id)
+            raise stopped
 
     def unsave_item(self, fullname: str) -> bool:
         """
