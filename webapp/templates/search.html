@@ -18,7 +18,7 @@
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {{ fkp.pager(pg, path, filters, "results") }}
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.no_results(query)) }}</div>
+<div class="panel">{{ fkp.empty(text=words.no_results(query, show_archived)) }}</div>
 {% endif %}
 {% endif %}
 </div>
