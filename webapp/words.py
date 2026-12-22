@@ -28,7 +28,7 @@ FILTER_LABELS = {
     "status": "Status",
     "archived": "Archived",
     "search": "Search",
-    "search_hint": "Title, text or subreddit",
+    "search_hint": "Title, text, subreddit or author",
     "category_search": "Search in category",
 }
 MARK_REVIEWED = "Mark reviewed"
@@ -58,7 +58,6 @@ RECONNECT_LINK = "Reconnect Reddit"
 REDDIT_LINKS = "Reddit links"  # the setting page's own title
 
 NO_ITEM = "No such item."
-NO_RESULTS = "Nothing matches."
 NO_MATCH = "No items match these filters."
 NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
 EXCERPT = 200
@@ -79,6 +78,11 @@ def category_text(shown: int, total: int) -> str:
 def search_text(n: int, query: str) -> str:
     """A search's count, the same words on the page and the phone."""
     return f"{count(n, 'result', sep=True)} for “{query}”"
+
+
+def no_results(query: str) -> str:
+    """A search that found nothing."""
+    return f"Nothing matches “{query}”."
 
 
 def nothing_saved(archived: bool) -> str:

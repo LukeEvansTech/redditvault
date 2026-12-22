@@ -3,7 +3,8 @@
 {% if user %}
 <div class="acts wrap">
   {% if syncing %}
-    <a class="btn" href="{{ fk.href(path, request.query_params) }}">{{ words.REFRESH }}</a>
+    {# empty is the address as it is now, with what a search box has put in it since #}
+    <a class="btn" href="">{{ words.REFRESH }}</a>
   {% else %}
     <form method="post" action="/runs/now">{{ fkp.button(words.SYNC_NOW) }}</form>
   {% endif %}

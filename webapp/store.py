@@ -103,9 +103,11 @@ _ITEM_FIELDS = (
     "title url selftext is_self num_comments body post_title category synced_at reviewed "
     "archived notes"
 ).split()
+# fieldkit's rule: every word typed is somewhere in these, ignoring case and accents.
+# A link post shows its address as its text; any other item's address is only its place on Reddit.
 _SEARCH = (
-    "(lower(title) LIKE lower(?) OR lower(body) LIKE lower(?) "
-    "OR lower(selftext) LIKE lower(?) OR lower(subreddit) LIKE lower(?))"
+    "found(?, title, post_title, body, selftext, 'r/' || subreddit, 'u/' || author, category, notes, "
+    "CASE WHEN item_type = 'post' AND is_self IS NOT 1 THEN url END)"
 )
 
 
@@ -447,8 +449,10 @@ def items_page(  # pylint: disable=too-many-arguments,too-many-positional-argume
     archived: bool = False,
     item_type: str = "all",
     status: str = "all",
+    text: str = "",
 ) -> Page:
-    """Newest first. A page below 1 is page 1, and one past the end is empty."""
+    """Newest first, those ``text`` finds. A page below 1 is page 1, and one past the end is
+    empty."""
     page = max(page, 1)
     where = "user_id = ?" + _live(archived)
     args: list[Any] = [user_id]
@@ -458,10 +462,13 @@ def items_page(  # pylint: disable=too-many-arguments,too-many-positional-argume
     more, more_args = _kind_status(item_type, status)
     where += more
     args += more_args
+    if text:
+        where += f" AND {_SEARCH}"
+        args.append(text)
     db = get_db()
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)["n"]
     rows = db.all(
-        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC LIMIT ? OFFSET ?",
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC, id DESC LIMIT ? OFFSET ?",
         *args,
         per_page,
         (page - 1) * per_page,
@@ -505,7 +512,7 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     where, found = base + extra[0], args + extra[1]
     if text:
         where += f" AND {_SEARCH}"
-        found += [f"%{text}%"] * 4
+        found.append(text)
     total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {base}", *args)["n"]
     rows = db.all(
         f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC", *found
@@ -522,10 +529,10 @@ def search_items(  # pylint: disable=too-many-arguments,too-many-positional-argu
     offset: int = 0,
     subreddit: str | None = None,
 ) -> tuple[int, list[Record]]:
-    """Items matching ``text`` in title, body, selftext or subreddit: (all matches, first few)."""
+    """Items ``text`` finds: (all matches, first few)."""
     db = get_db()
     where = f"user_id = ? AND {_SEARCH}{_live(archived)}"
-    args: list[Any] = [user_id] + [f"%{text}%"] * 4
+    args: list[Any] = [user_id, text]
     if subreddit:
         where += " AND subreddit = ?"
         args.append(subreddit)

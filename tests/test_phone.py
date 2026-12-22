@@ -107,7 +107,7 @@ def _same(name: str, got: dict) -> None:
             "category",
             "/api/v1/categories/Self-Hosting%20%26%20Homelab?kind=post&q=rack",
         ),
-        ("search", "/api/v1/search?q=SAMPLE"),
+        ("search", "/api/v1/search?q=sample"),
         ("items-filtered", "/api/v1/items?kind=post&status=unreviewed"),
         ("search-subreddit", "/api/v1/search?q=sample&subreddit=examplelinks"),
         ("item", "/api/v1/items/ex1"),
@@ -310,7 +310,7 @@ def test_pages_use_the_same_words(client, vault):
     )
     assert (
         '<label class="field grow">Search' in home
-        and 'placeholder="Title, text or subreddit"' in home
+        and 'placeholder="Title, text, subreddit or author"' in home
     )
     assert '<label class="field">Type' in cat and '<label class="field">Status' in cat
     assert '<label class="field grow">Search in category' in cat
