@@ -154,6 +154,7 @@ def create_app(config_class=Config) -> VaultApp:
         # the phone's status says what the Runs page says: "Last sync", "Syncing now"
         noun="sync",
         doing="Syncing",
+        common=common,
         next_run=(
             (
                 lambda: scheduler.next_time(
