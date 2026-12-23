@@ -26,6 +26,7 @@ ENV_NAMES = (
     "REDDITVAULT_SCHEDULER",
     "REDDITVAULT_SCHEDULE",
     "REDDITVAULT_TZ",
+    "REDDITVAULT_ARCHIVE_TOKEN",
     "TZ",
     "APP_VERSION",
     # alerts: a test never reaches a real channel or phone

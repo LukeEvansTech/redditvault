@@ -24,6 +24,10 @@ class Config:  # pylint: disable=too-few-public-methods
     REDDIT_USER_AGENT = os.environ.get("REDDIT_USER_AGENT", "RedditSavedViewer/1.0")
     REDDIT_SCOPES = ("identity", "history", "read", "save")
 
+    # A raindrop.io token: the pages saved posts link to are sent there. It opens the whole
+    # account, so it is never logged.
+    ARCHIVE_TOKEN = os.environ.get("REDDITVAULT_ARCHIVE_TOKEN", "")
+
     # The daily sync inside the app. REDDITVAULT_SCHEDULER=off leaves it to the cluster CronJob.
     SCHEDULER = os.environ.get("REDDITVAULT_SCHEDULER", "on").strip().lower() not in (
         "off",

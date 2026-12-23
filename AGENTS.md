@@ -65,6 +65,9 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   are joined without re-encoding, and a video is kept without its sound only once Reddit has
   refused the sound three times. Fetching stops while less than `media.ROOM` is free: the database
   is on the same disk.
+- **The pages saved posts link to go to the archive last**, as the source `linked pages`
+  (`fieldkit.archive`): only their address and title. A failure there leaves the sync a success
+  and the page waiting. An unsave takes a page not sent yet off the queue and leaves a sent one.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
 - **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`

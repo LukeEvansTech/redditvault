@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from fieldkit import collect, notify, runs
+from fieldkit import archive, collect, notify, runs
 
 from . import media, reddit, runtime, store, threads, words
 from .auth import refresh_access_token
@@ -14,6 +14,7 @@ from .ledger import open_ledger
 
 RedditAPIError = reddit.RedditAPIError
 log = logging.getLogger(__name__)
+PAGES = 300  # sent to the archive in one sync, which takes about ten minutes
 
 
 class RedditSyncService:
@@ -160,6 +161,23 @@ class RedditSyncService:
             store.refuse_media,
             enough=25,  # a gallery holds 20, and all of one may be gone
         )
+
+    def send_pages(self) -> str | None:
+        """Send the pages saved posts link to, to the archive. Returns why one was not taken, or
+        None; one that failed waits for the next sync."""
+        token = runtime.config.get("ARCHIVE_TOKEN", "")
+        if not token:
+            return None
+        try:
+            store.queue_pages(self.user.id)
+            why = archive.run(
+                store.get_db(), token, "redditvault", store.linked_page, batch=PAGES
+            )
+        # What was saved is already stored, so nothing here may fail the sync.
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.error("linked pages not sent: %s", type(e).__name__)
+            why = type(e).__name__
+        return why and f"The archive did not take a page ({why})"
 
     def _each(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
@@ -369,6 +387,7 @@ def _run_sync(
         for name, copy in (
             ("threads", sync_service.copy_threads),
             ("pictures and videos", sync_service.copy_media),
+            ("linked pages", sync_service.send_pages),
         ):
             if left := copy():
                 runs.source(ledger, run_id, name, error=left)
