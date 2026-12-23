@@ -145,6 +145,15 @@ def test_every_kind_of_picture_and_video_is_found():
         {"media": {"reddit_video": {"fallback_url": 5}}},
         {"gallery_data": {"items": [{}]}},
         {"url": "https://["},
+        {"media_metadata": {"a": {"s": {"u": "https://["}}}},
+        {"media_metadata": {"a": {"s": {"u": 5}}}},
+        {
+            "url": "https://example.com/a.jpg",
+            "post_hint": "image",
+            "preview": {
+                "images": [{"id": 5.5, "source": {"url": "https://i.redd.it/a"}}]
+            },
+        },
     ],
 )
 def test_what_is_not_a_picture_to_keep_is_left(entry):
@@ -230,10 +239,10 @@ def test_a_file_that_never_says_its_size_stops_at_the_limit(sync, web, monkeypat
     assert held() == []
 
 
-@pytest.mark.parametrize(("status", "asked"), [(404, 13), (403, 10)])
+@pytest.mark.parametrize(("status", "asked"), [(404, 31), (403, 25)])
 def test_a_gallery_that_is_gone_does_not_hold_up_the_rest(sync, web, status, asked):
     many = {}
-    for n in range(12):
+    for n in range(30):
         many |= inside(f"p{n}", u=f"https://preview.redd.it/p{n}")
         web.files[f"https://preview.redd.it/p{n}"] = (status, b"")
     last = comment("c1", media_metadata=inside("z", u="https://preview.redd.it/z"))
@@ -243,7 +252,33 @@ def test_a_gallery_that_is_gone_does_not_hold_up_the_rest(sync, web, status, ask
     if status == 404:
         assert (run, held()) == ("success", ["z.png"])
     else:
-        assert sources["pictures and videos"] == "Reddit refused ten files in a row"
+        assert sources["pictures and videos"] == "Reddit refused 25 files in a row"
+
+
+def test_a_new_picture_is_asked_for_before_one_refused_before(sync, web):
+    gone = {**inside("g", u="https://preview.redd.it/g")}
+    sync(post={"media_metadata": gone})
+    make_due()
+    store.list_media("abc123", {"new": ["https://preview.redd.it/new"]})
+    assert store.due_media() == ["new", "g"]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_video_is_kept_without_its_sound_only_after_three_refusals(sync, web, status):
+    web.files = {
+        MANIFEST: ("application/dash+xml", PARTS.encode()),
+        "https://v.redd.it/vid1/DASH_720.mp4": ("video/mp4", clip("video")),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": (status, b""),
+        VIDEO["media"]["reddit_video"]["fallback_url"]: ("video/mp4", b"MP4!"),
+    }
+    for _ in range(2):
+        sync(post=VIDEO)
+        assert held() == [] and store.waiting_media() == 1
+        make_due()
+    sync(post=VIDEO)
+    with av.open(str(media.folder() / "vid1.mp4")) as made:
+        assert [s.type for s in made.streams] == ["video"]
+    assert held() == ["vid1.mp4"]
 
 
 def test_a_newer_copy_asks_afresh_for_what_was_given_up(app, user, sync, web):
@@ -290,7 +325,8 @@ def test_a_video_whose_sound_fails_today_is_asked_for_again_not_kept_silent(sync
 
 
 @pytest.mark.parametrize(
-    "answer", [(404, b""), ("text/html", b"<p>gone"), ("image/png", b"P", 10**9)]
+    "answer",
+    [(404, b""), (410, b""), ("text/html", b"<p>gone"), ("image/png", b"P", 10**9)],
 )
 def test_the_next_address_is_tried_when_one_is_no_use(sync, web, answer):
     shown = {"images": [{"source": {"url": "https://preview.redd.it/x"}}]}
@@ -302,7 +338,9 @@ def test_the_next_address_is_tried_when_one_is_no_use(sync, web, answer):
     assert held() == ["pic1.webp"]
 
 
-def test_a_picture_reddit_no_longer_has_is_asked_for_three_times(client, sync, web):
+@pytest.mark.parametrize("status", [403, 404, 410])
+def test_a_picture_that_is_gone_is_asked_for_three_times(client, sync, web, status):
+    web.files = {"https://i.redd.it/pic1.png": (status, b"")}
     for _ in range(4):
         assert sync(post=PICTURE)[0] == "success"
         make_due()

@@ -158,6 +158,7 @@ class RedditSyncService:
             store.postpone_media,
             self._copy_media,
             store.refuse_media,
+            enough=25,  # a gallery holds 20, and all of one may be gone
         )
 
     def _each(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -167,6 +168,7 @@ class RedditSyncService:
         postpone: Callable[[str], None],
         copy: Callable[[str], None],
         refuse: Callable[[str], None],
+        enough: int = 10,
     ) -> str | None:
         """Copy each of these. Returns why some could not be, or None; those are asked for again
         tomorrow."""
@@ -189,8 +191,8 @@ class RedditSyncService:
                 log.error("%s %s not copied: %s", noun, key, type(e).__name__)
                 error = f"A {noun} could not be stored ({type(e).__name__})"
                 in_a_row += 1
-            if refused == 10:  # not these: Reddit is refusing the app
-                return f"Reddit refused ten {noun}s in a row"
+            if refused == enough:  # not these: Reddit is refusing the app
+                return f"Reddit refused {enough} {noun}s in a row"
             if in_a_row == 3:  # Reddit is down or limiting: leave the rest
                 break
             self.cfg.sleep(0.5)
@@ -199,9 +201,7 @@ class RedditSyncService:
     def _copy_media(self, media_id: str) -> None:
         if media.full():
             raise RedditAPIError(words.DISK_FULL)
-        store.put_media(
-            media_id, media.fetch(media_id, store.media_addresses(media_id))
-        )
+        store.put_media(media_id, media.fetch(media_id, *store.media_wanted(media_id)))
 
     def _copy_thread(self, thread_id: str) -> None:
         try:

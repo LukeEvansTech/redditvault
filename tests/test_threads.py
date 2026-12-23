@@ -324,7 +324,7 @@ def test_reddit_refusing_everything_stops_and_says_so(vault, reddit_server, app)
     sync_user_items(vault.id)
     assert last_run(app) == (
         "partial",
-        {"reddit": None, "threads": "Reddit refused ten threads in a row"},
+        {"reddit": None, "threads": "Reddit refused 10 threads in a row"},
     )
     assert len(store.due_threads(vault.id)) == 3
 

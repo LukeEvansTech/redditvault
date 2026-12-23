@@ -60,7 +60,10 @@ def _manifest(video_id: str) -> str:
 
 
 def _reddits(url: str) -> bool:
-    return (urlsplit(url).hostname or "").endswith(".redd.it")
+    try:
+        return (urlsplit(url).hostname or "").endswith(".redd.it")
+    except ValueError:
+        return False
 
 
 def of(entry: dict) -> dict[str, list[str]]:
@@ -93,11 +96,8 @@ def of(entry: dict) -> dict[str, list[str]]:
                 found[name] = [unescape(address)]
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         pass  # Reddit's answer in a shape not seen before: what was found so far stands
-    return {
-        name: urls
-        for name, urls in found.items()
-        if _ID.fullmatch(name) and all(map(_reddits, urls))
-    }
+    kept = {i: list(filter(_reddits, u)) for i, u in found.items()}
+    return {i: u for i, u in kept.items() if u and _ID.fullmatch(str(i))}
 
 
 def in_copy(copy: dict) -> dict[str, list[str]]:
@@ -125,7 +125,7 @@ def _save(url: str, path: Path) -> str:
                     f.write(piece)
     except HTTPError as e:
         if e.code in (403, 404, 410):
-            raise _Useless(e.code) from None
+            raise _Useless(403 if e.code == 403 else 404) from None
         raise
     except ValueError:  # not a public web address
         raise _Useless from None
@@ -171,12 +171,12 @@ def join(parts: list[Path], path: Path) -> None:
             f.close()
 
 
-def _video(manifest: str, path: Path) -> str:
+def _video(manifest: str, path: Path, last: bool) -> str:
     try:
         text = net.get_public(manifest).decode(errors="replace")
     except HTTPError as e:
         if e.code in (403, 404, 410):
-            raise _Useless(e.code) from None
+            raise _Useless(403 if e.code == 403 else 404) from None
         raise
     if "</MPD>" not in text:  # the sound is listed last, so half a list would lose it
         raise OSError("cut short")
@@ -184,7 +184,16 @@ def _video(manifest: str, path: Path) -> str:
     try:
         for n, name in enumerate(filter(None, _parts(text))):
             parts.append(path.with_suffix(f".{n}.part"))
-            _save(urljoin(manifest, name), parts[-1])
+            try:
+                _save(urljoin(manifest, name), parts[-1])
+            except _Useless as e:
+                if n == 0:
+                    raise
+                if not last:
+                    raise RedditAPIError(
+                        "Reddit did not give a video's sound", e.status
+                    ) from None
+                parts.pop().unlink(missing_ok=True)
         join(parts, path)
     except (av.FFmpegError, IndexError, ValueError) as e:
         if isinstance(e, OSError):  # a full disk, say, which PyAV raises as its own
@@ -196,15 +205,19 @@ def _video(manifest: str, path: Path) -> str:
     return ".mp4"
 
 
-def fetch(media_id: str, addresses: list[str]) -> str:
+def fetch(media_id: str, addresses: list[str], last: bool = False) -> str:
     """Keep one picture or video, from the first address that gives it. Returns the file's name.
+    A video whose sound is refused is kept without it only on the ``last`` time of asking.
     A ``RedditAPIError`` of 403 or 404 says none of them will."""
     path = folder() / f"{media_id}.part"
     status = 404
     try:
         for url in addresses:
             try:
-                ending = (_video if url.endswith(".mpd") else _save)(url, path)
+                if url.endswith(".mpd"):
+                    ending = _video(url, path, last)
+                else:
+                    ending = _save(url, path)
             except _Useless as e:
                 status = e.status
                 continue

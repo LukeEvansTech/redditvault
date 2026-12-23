@@ -726,9 +726,10 @@ def list_media(thread: str, found: dict[str, list[str]]) -> None:
 
 
 def due_media() -> list[str]:
-    """The pictures and videos to fetch now, in the order they fell due."""
+    """The pictures and videos to fetch now, in the order they fell due; those once refused go
+    last, so a gallery that is gone never holds up a new picture."""
     rows = get_db().all(
-        "SELECT media_id FROM media WHERE due <= ? ORDER BY due, rowid",
+        "SELECT media_id FROM media WHERE due <= ? ORDER BY refused, due, rowid",
         _stamp(datetime.utcnow()),
     )
     return [r["media_id"] for r in rows]
@@ -740,10 +741,12 @@ def waiting_media() -> int:
     return int(row["n"]) if row else 0
 
 
-def media_addresses(media_id: str) -> list[str]:
-    """Where to ask for one, best first."""
-    row = get_db().one("SELECT addresses FROM media WHERE media_id = ?", media_id)
-    return row["addresses"].split("\n") if row else []
+def media_wanted(media_id: str) -> tuple[list[str], bool]:
+    """Where to ask for one, best first, and whether a refusal now would be the last."""
+    row = get_db().one("SELECT * FROM media WHERE media_id = ?", media_id)
+    if row is None:
+        return [], True
+    return row["addresses"].split("\n"), row["refused"] + 1 >= REFUSALS
 
 
 def media_files(ids: list[str]) -> dict[str, str]:
