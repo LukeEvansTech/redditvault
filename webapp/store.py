@@ -640,10 +640,13 @@ def get_thread(thread: str) -> Record | None:
 def put_thread(
     thread: str, data: bytes, comments: int, missing: int, created: datetime
 ) -> None:
-    """Store a copy. A first copy of a young thread is due again once it has settled."""
+    """Store a copy. A young thread is due again once it has settled, unless this copy is
+    that one: made long enough after the one before."""
     now = datetime.utcnow()
     row = get_thread(thread)
-    again = (row is None or row.copied is None) and now - created < YOUNG
+    before = row.copied if row else None
+    soon = before is None or now - before < SETTLE - timedelta(days=1)
+    again = soon and now - created < YOUNG
     get_db().run(
         "INSERT OR REPLACE INTO threads (thread_id, copied, due, comments, missing, data)"
         " VALUES (?, ?, ?, ?, ?, ?)",

@@ -54,7 +54,7 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 - **One bad thread never holds up the others, or the sync.** Each is put off to tomorrow before
   it is read, so a failure sends it to the back. A refused one (403, 404) is dropped after three
   tries. Any other failure is on the run as the source `threads`, so the run reads as partial,
-  and three in a row stop the copying for that sync. A thread that fails part way keeps what was
+  and three in a row (or ten refusals) stop the copying for that sync. A thread that fails part way keeps what was
   read.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.

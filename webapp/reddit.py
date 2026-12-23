@@ -342,9 +342,8 @@ def unsave(
 _DERIVED = {"body_html", "selftext_html", "replies"}
 MORE_BATCH = 100  # the most ids /api/morechildren takes
 MORE_ASKS = 3
-MAX_COMMENTS = (
-    20_000  # what the pod's memory holds; the rest of a larger thread is left out
-)
+# What the pod's memory holds; the rest of a larger thread is left out.
+MAX_COMMENTS = 10_000
 
 
 def _slim(item: dict) -> dict:
@@ -376,11 +375,11 @@ def _listed(children: Any) -> tuple[list[dict], list[str], list[str]]:
     return comments, ids, deeper
 
 
-def thread(  # pylint: disable=too-many-locals
+def thread(  # pylint: disable=too-many-locals,too-many-statements
     cfg: Settings, token: str, thread_id: str
-) -> tuple[dict, dict[str, dict], int, RedditAPIError | None]:
-    """A whole thread: the post, every comment Reddit gives by id, how many it listed but did
-    not give (removed ones, nearly always), and what stopped the reading part way, if anything.
+) -> tuple[dict, dict[str, dict], set[str], RedditAPIError | None]:
+    """A whole thread: the post, every comment Reddit gives by id, those it listed but did not
+    give (removed ones, nearly always), and the last failure in reading its parts, if any.
     """
     patience = Patience(cfg)
     comments: dict[str, dict] = {}
@@ -428,14 +427,14 @@ def thread(  # pylint: disable=too-many-locals
             raise RedditAPIError("Reddit returned an invalid thread.") from None
 
     post = _slim(read())
-    stopped = None
-    while (asks or deeper) and len(comments) < MAX_COMMENTS:
+    stopped, failures = None, 0
+    while (asks or deeper) and len(comments) < MAX_COMMENTS and failures < 3:
         cfg.sleep(0.5)
-        batch = [] if deeper else list(asks)[:MORE_BATCH]
+        root = deeper.pop() if deeper else None
+        batch = [] if root else list(asks)[:MORE_BATCH]
         tried = {i: asks.pop(i) + 1 for i in batch}
         try:
-            if deeper:
-                root = deeper.pop()
+            if root:
                 opened.add(root)
                 read(comment=root)
             else:
@@ -444,10 +443,13 @@ def thread(  # pylint: disable=too-many-locals
             raise
         except RedditAPIError as e:
             # The thread itself was read: keep it, whatever happens to one part of it.
+            if root:
+                lost.add(f"under {root}")
             if e.status not in (403, 404):
-                asks.update(tried)
                 stopped = e
-                break
+                failures += 1
+                lost.update(tried)
+                continue
         # Reddit caps an answer without saying so: an id it left out may come when asked again.
         for i, n in tried.items():
             if i in comments:
@@ -457,4 +459,5 @@ def thread(  # pylint: disable=too-many-locals
             else:
                 asks.pop(i, None)
                 lost.add(i)
-    return post, comments, len(lost) + len(asks), stopped
+    lost.update(asks, (f"under {root}" for root in deeper))
+    return post, comments, lost - set(comments), stopped

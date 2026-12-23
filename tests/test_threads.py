@@ -69,6 +69,11 @@ def make_due(app):
     app.state.db.run("UPDATE threads SET due = '2020-01-01 00:00:00.000000'")
 
 
+def a_week_on(app):
+    make_due(app)
+    app.state.db.run("UPDATE threads SET copied = '2020-01-01 00:00:00.000000'")
+
+
 def last_run(app):
     run = app.state.db.one("SELECT * FROM runs ORDER BY id DESC LIMIT 1")
     rows = app.state.db.all("SELECT * FROM run_sources WHERE run_id = ?", run["id"])
@@ -126,7 +131,7 @@ def test_a_later_copy_keeps_what_is_gone_and_adds_what_is_new(
     )
     reddit_server.on("GET /comments/abc123", first, second)
     sync_user_items(vault.id)
-    make_due(app)
+    a_week_on(app)
     sync_user_items(vault.id)
     held = copy()
     post = held["post"]
@@ -278,6 +283,50 @@ def test_a_part_reddit_refuses_does_not_refuse_the_thread(vault, reddit_server, 
     assert set(copy()["comments"]) == {"c1"}
     assert store.get_thread("abc123").refused == 0
     assert last_run(app) == ("success", {"reddit": None})
+
+
+def test_a_part_that_always_fails_does_not_hide_the_rest(vault, reddit_server):
+    ids = [f"n{i}" for i in range(150)]
+    reddit_server.on("GET /comments/abc123", page(stub("t3_abc123", *ids)))
+    rest = things(*[comment(i) for i in ids[100:]])
+    reddit_server.on(MORE, (500, {}, {}), rest)
+    sync_user_items(vault.id)
+    assert set(copy()["comments"]) == set(ids[100:])
+    assert store.get_thread("abc123").missing == 100
+
+
+def test_what_an_older_copy_holds_is_not_missing(vault, reddit_server, app):
+    reddit_server.on(
+        "GET /comments/abc123",
+        page(comment("c1"), comment("c2")),
+        page(comment("c1"), stub("t3_abc123", "c2")),
+    )
+    reddit_server.on(MORE, things())
+    sync_user_items(vault.id)
+    make_due(app)
+    sync_user_items(vault.id)
+    row = store.get_thread("abc123")
+    assert (row.comments, row.missing) == (2, 0)
+
+
+def test_a_copy_finished_the_next_day_is_still_made_again(vault, reddit_server, app):
+    sync_user_items(vault.id)
+    make_due(app)
+    sync_user_items(vault.id)
+    assert store.get_thread("abc123").due > datetime.utcnow() + timedelta(days=6)
+
+
+def test_reddit_refusing_everything_stops_and_says_so(vault, reddit_server, app):
+    for n in range(12):
+        _save(vault, f"p{n}")
+        reddit_server.on(f"GET /comments/p{n}", (403, {}, {}))
+    reddit_server.on("GET /comments/abc123", (403, {}, {}))
+    sync_user_items(vault.id)
+    assert last_run(app) == (
+        "partial",
+        {"reddit": None, "threads": "Reddit refused ten threads in a row"},
+    )
+    assert len(store.due_threads(vault.id)) == 3
 
 
 def test_a_huge_thread_stops_at_the_limit(vault, reddit_server, monkeypatch):

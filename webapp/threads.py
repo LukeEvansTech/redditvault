@@ -38,7 +38,11 @@ def _saved_words(item: store.Record) -> dict:
 
 
 def keep(
-    user_id: int, thread_id: str, post: dict, comments: dict[str, dict], missing: int
+    user_id: int,
+    thread_id: str,
+    post: dict,
+    comments: dict[str, dict],
+    missing: set[str],
 ) -> None:
     """Store a copy just read, joined to the one held, and mend saved text once cut short."""
     old = load(thread_id) or {"post": {}, "comments": {}}
@@ -58,7 +62,11 @@ def keep(
     data = gzip.compress(json.dumps({"post": post, "comments": comments}).encode())
     created = datetime.fromtimestamp(post.get("created_utc", 0), UTC)
     store.put_thread(
-        thread_id, data, len(comments), missing, created.replace(tzinfo=None)
+        thread_id,
+        data,
+        len(comments),
+        len(missing - set(comments)),
+        created.replace(tzinfo=None),
     )
 
 

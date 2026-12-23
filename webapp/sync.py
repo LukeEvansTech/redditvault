@@ -141,25 +141,26 @@ class RedditSyncService:
     def copy_threads(self) -> str | None:
         """Copy every thread that is due. Returns why some could not be read, or None; those
         are asked for again tomorrow."""
-        error, in_a_row = None, 0
+        error, in_a_row, refused = None, 0, 0
         for thread_id in store.due_threads(self.user.id):
             store.postpone_thread(thread_id)
             try:
                 self._copy_thread(thread_id)
-                in_a_row = 0
+                in_a_row = refused = 0
             except RedditAPIError as e:
                 if e.status in (403, 404):
                     store.refuse_thread(thread_id)
-                    continue
-                error = str(e)
-                in_a_row += 1
-            except (
-                Exception
-            ) as e:  # pylint: disable=broad-exception-caught  # noqa: BLE001
-                # One odd thread must not cost the others.
+                    refused += 1
+                else:
+                    error = str(e)
+                    in_a_row += 1
+            # One odd thread must not cost the others.
+            except Exception as e:  # pylint: disable=broad-exception-caught
                 log.error("Thread %s not copied: %s", thread_id, type(e).__name__)
                 error = f"A thread could not be stored ({type(e).__name__})"
                 in_a_row += 1
+            if refused == 10:  # not these threads: Reddit is refusing the app
+                return "Reddit refused ten threads in a row"
             if in_a_row == 3:  # Reddit is down or limiting: leave the rest
                 break
             self.cfg.sleep(0.5)
@@ -172,8 +173,8 @@ class RedditSyncService:
             if not self._refresh():
                 raise
             found = reddit.thread(self.cfg, self._token, thread_id)
-        *copy, stopped = found
-        threads.keep(self.user.id, thread_id, *copy)
+        post, comments, missing, stopped = found
+        threads.keep(self.user.id, thread_id, post, comments, missing)
         if stopped:  # what was read is kept, and the rest is asked for tomorrow
             store.postpone_thread(thread_id)
             raise stopped
