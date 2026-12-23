@@ -186,12 +186,10 @@ def _video(manifest: str, path: Path) -> str:
             parts.append(path.with_suffix(f".{n}.part"))
             _save(urljoin(manifest, name), parts[-1])
         join(parts, path)
-    except (
-        OSError
-    ):  # the disk or the network, PyAV's own among them: not the video's fault
-        raise
-    except (av.FFmpegError, IndexError, ValueError):  # not a video this can join
-        raise _Useless from None
+    except (av.FFmpegError, IndexError, ValueError) as e:
+        if isinstance(e, OSError):  # a full disk, say, which PyAV raises as its own
+            raise
+        raise _Useless from None  # not a video this can join
     finally:
         for part in parts:
             part.unlink(missing_ok=True)
