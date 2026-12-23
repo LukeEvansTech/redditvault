@@ -57,8 +57,8 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   tries. Any other failure is on the run as the source `threads`, so the run reads as partial,
   and three in a row (or ten refusals) stop the copying for that sync. A thread that fails part way keeps what was
   read.
-- **Pictures and videos follow the same rule**, after the threads, as the source `pictures and
-  videos`. A gallery holds 20 and may be gone whole, so it takes 25 refusals to stop. They come
+- **Pictures and videos follow the same rule**, after the threads, as the source
+  `pictures and videos`. A gallery holds 20 and may be gone whole, so it takes 25 refusals to stop. They come
   from Reddit's file servers, not its API, and only from there: for a picture on another site it
   is Reddit's preview that is kept. A file is written beside its place and moved there whole, so a
   file with its own name is a complete one. Reddit keeps a video's picture and sound apart; they
