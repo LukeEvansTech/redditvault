@@ -12,7 +12,7 @@ from typing import Any
 
 from fieldkit import markdown
 
-from . import media, store
+from . import media, store, words
 
 # What Reddit puts in place of words and names that are gone.
 GONE = ("[deleted]", "[removed]", "[deleted by user]")
@@ -23,8 +23,8 @@ _SHOWN = ("url", "post_hint", "preview", "media", "crosspost_parent_list")
 # below the text, a Giphy one is linked), a link with words of its own, and an escape. Not in code.
 _REDDIT = re.compile(
     r"(?P<code>```.*?```|`[^`\n]+`)"
-    r"|!\[(?:img|gif)\]\((?:giphy\|(?P<giphy>[\w-]+)[^)\s]*|[\w-]+)(?:\s[^)]*)?\)"
-    r"|(?<!!)\[(?P<words>[^\[\]\n]+)\]\((?P<to>[^()\s]+)(?:\s[^)]*)?\)"
+    r"|!\[(?:img|gif)\]\((?:giphy\|(?P<giphy>[\w-]++)[^)\s]*+|[\w-]++)(?:\s[^)\n]{0,300}+)?\)"
+    r"|(?<!!)\[(?P<words>[^\[\]\n]++)\]\((?P<to>[^()\s]{1,2000}+)(?:\s[^)\n]{0,300}+)?\)"
     r"|\\(?P<mark>[-_.!()\[\]~>+&])",
     re.S,
 )
@@ -42,7 +42,10 @@ def join(old: dict, new: dict) -> dict:
     kept = {k: old[k] for k in _WORDS if k in old and gone(new.get(k))}
     both = {**old, **new, **kept}
     if inside := old.get("media_metadata"):
-        both["media_metadata"] = {**inside, **new.get("media_metadata", {})}
+        fresh = new.get("media_metadata", {}).items()
+        both["media_metadata"] = inside | {
+            k: v for k, v in fresh if k not in inside or v.get("status") == "valid"
+        }
     if media.of(old).keys() - media.of(both).keys():  # the picture or video is gone
         both.update({k: old[k] for k in _SHOWN if k in old})
     return both
@@ -104,9 +107,9 @@ def _plainer(m: re.Match) -> str:
     if m["giphy"]:
         return f"https://giphy.com/gifs/{m['giphy']}"
     if m["words"]:  # the address stays in sight, as the shared Markdown means it to
-        words, to = (_ESCAPE.sub(r"\1", m[k]) for k in ("words", "to"))
-        return to if words == to else f"{words} ({to})"
-    return m["mark"] or ""
+        said, to = (_ESCAPE.sub(r"\1", m[k]) for k in ("words", "to"))
+        return to if said == to else f"{said} ({to})"
+    return m["mark"] or words.PICTURE_MARK
 
 
 def prose(text: str | None) -> Any:

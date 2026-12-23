@@ -221,8 +221,11 @@ def saved_copy(request: Request, item_id: str):
         at = next(n for n, c in enumerate(tops) if c["id"] == top)
         saved_page = at // COPY_PAGE + 1
     shown = list(threads.rows(tops[pg.offset : pg.offset + COPY_PAGE], under))
+    mine = copy["comments"].get(item_id)  # shown above, whichever page it is on
     inside = {
-        e["id"]: list(media.of(e)) for e in (copy["post"], *(c for _, c in shown))
+        e["id"]: list(media.of(e))
+        for e in (copy["post"], *(c for _, c in shown), mine)
+        if e
     }
     return render(
         request,

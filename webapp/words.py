@@ -48,6 +48,7 @@ IN_THREAD = "Show it in the conversation"
 CONVERSATION = "Conversation"
 DISK_FULL = "The disk is nearly full, so no more pictures or videos were kept"
 PICTURE, VIDEO = "Picture", "Video"
+PICTURE_MARK = "[picture]"  # where the text had one; it is drawn below the text
 NO_COMMENTS = "Nobody had commented when this was copied."
 SAVED_BADGE = "saved"
 

@@ -102,7 +102,7 @@ thread, which takes hours for a large vault; if it is cut off, the next sync car
 
 Then it fetches the pictures and videos in those copies, in posts and comments alike, into
 `media/` beside the database, and the saved copy shows them. Allow a few megabytes a thread.
-Fetching stops while less than 500 MB is free. Giphy reactions, embedded players (YouTube) and
+Fetching stops while less than 1.5 GB is free. Giphy reactions, embedded players (YouTube) and
 the pages a post links to are not kept.
 
 There are no API keys. Besides its pages, `/health` and `/metrics`, the app

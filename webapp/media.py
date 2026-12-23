@@ -26,7 +26,8 @@ KINDS = {
 }
 _ENDINGS = {kind: ending for ending, kind in KINDS.items()}
 MAX_BYTES = 500_000_000  # one file
-ROOM = 500_000_000  # left free: the database is on the same disk
+# Left free: the database is on the same disk, and joining a video holds it twice over.
+ROOM = 3 * MAX_BYTES
 _ID = re.compile(
     r"[\w-]{1,80}", re.A
 )  # it names the file; "giphy|…" and emotes are not kept
@@ -37,6 +38,10 @@ _PART = re.compile(
 
 class _Useless(Exception):
     """This address will not give the file, however often it is asked."""
+
+    def __init__(self, status: int = 404):
+        super().__init__(status)
+        self.status = status
 
 
 def folder() -> Path:
@@ -54,6 +59,10 @@ def _manifest(video_id: str) -> str:
     return f"https://v.redd.it/{video_id}/DASHPlaylist.mpd"
 
 
+def _reddits(url: str) -> bool:
+    return (urlsplit(url).hostname or "").endswith(".redd.it")
+
+
 def of(entry: dict) -> dict[str, list[str]]:
     """The pictures and videos of a post or comment, in the order Reddit shows them: each one's
     id, and the addresses to try for it, best first."""
@@ -64,12 +73,15 @@ def of(entry: dict) -> dict[str, list[str]]:
         if video := (entry.get("media") or {}).get("reddit_video"):
             name = urlsplit(video["fallback_url"]).path.split("/")[1]
             found[name] = [_manifest(name), video["fallback_url"]]
-        elif entry.get("post_hint") == "image" or urlsplit(url).hostname == "i.redd.it":
+        else:
+            own = urlsplit(url).hostname == "i.redd.it"
             shown = (entry.get("preview") or {}).get("images") or []
-            found[Path(urlsplit(url).path).stem] = [
-                url,
-                *(unescape(i["source"]["url"]) for i in shown[:1]),
-            ]
+            previews = [unescape(i["source"]["url"]) for i in shown[:1]]
+            if own:
+                found[Path(urlsplit(url).path).stem] = [url, *previews]
+            elif entry.get("post_hint") == "image" and shown:
+                # On another site: Reddit's copy of it, under Reddit's name for it.
+                found[shown[0]["id"]] = previews
         inside = entry.get("media_metadata") or {}
         gallery = (entry.get("gallery_data") or {}).get("items") or []
         for name in dict.fromkeys([*(i["media_id"] for i in gallery), *inside]):
@@ -81,7 +93,11 @@ def of(entry: dict) -> dict[str, list[str]]:
                 found[name] = [unescape(address)]
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         pass  # Reddit's answer in a shape not seen before: what was found so far stands
-    return {name: urls for name, urls in found.items() if _ID.fullmatch(name)}
+    return {
+        name: urls
+        for name, urls in found.items()
+        if _ID.fullmatch(name) and all(map(_reddits, urls))
+    }
 
 
 def in_copy(copy: dict) -> dict[str, list[str]]:
@@ -109,7 +125,7 @@ def _save(url: str, path: Path) -> str:
                     f.write(piece)
     except HTTPError as e:
         if e.code in (403, 404, 410):
-            raise _Useless from None
+            raise _Useless(e.code) from None
         raise
     except ValueError:  # not a public web address
         raise _Useless from None
@@ -160,14 +176,20 @@ def _video(manifest: str, path: Path) -> str:
         text = net.get_public(manifest).decode(errors="replace")
     except HTTPError as e:
         if e.code in (403, 404, 410):
-            raise _Useless from None
+            raise _Useless(e.code) from None
         raise
+    if "</MPD>" not in text:  # the sound is listed last, so half a list would lose it
+        raise OSError("cut short")
     parts = []
     try:
         for n, name in enumerate(filter(None, _parts(text))):
             parts.append(path.with_suffix(f".{n}.part"))
             _save(urljoin(manifest, name), parts[-1])
         join(parts, path)
+    except (
+        OSError
+    ):  # the disk or the network, PyAV's own among them: not the video's fault
+        raise
     except (av.FFmpegError, IndexError, ValueError):  # not a video this can join
         raise _Useless from None
     finally:
@@ -178,13 +200,15 @@ def _video(manifest: str, path: Path) -> str:
 
 def fetch(media_id: str, addresses: list[str]) -> str:
     """Keep one picture or video, from the first address that gives it. Returns the file's name.
-    A ``RedditAPIError`` of 404 says none of them will."""
+    A ``RedditAPIError`` of 403 or 404 says none of them will."""
     path = folder() / f"{media_id}.part"
+    status = 404
     try:
         for url in addresses:
             try:
                 ending = (_video if url.endswith(".mpd") else _save)(url, path)
-            except _Useless:
+            except _Useless as e:
+                status = e.status
                 continue
             path.replace(path.with_suffix(ending))
             return media_id + ending
@@ -194,4 +218,4 @@ def fetch(media_id: str, addresses: list[str]) -> str:
         ) from None
     finally:
         path.unlink(missing_ok=True)
-    raise RedditAPIError("Reddit no longer has this picture or video", 404)
+    raise RedditAPIError("Reddit no longer gives this picture or video", status)

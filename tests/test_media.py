@@ -5,6 +5,7 @@
 import io
 import re
 import shutil
+import time
 from datetime import datetime, timedelta
 from email.message import Message
 from fractions import Fraction
@@ -120,6 +121,11 @@ def test_every_kind_of_picture_and_video_is_found():
     }
     moving = inside("g", "image/gif", gif="https://i.redd.it/g.gif", mp4="https://x/g")
     assert media.of({"media_metadata": moving}) == {"g": ["https://i.redd.it/g.gif"]}
+    shown["images"][0]["id"] = "Rk9_x"
+    other = {"url": "https://a.example/image.jpg", "post_hint": "image"}
+    assert media.of({**other, "preview": shown}) == {
+        "Rk9_x": ["https://preview.redd.it/x?a=1&b=2"]
+    }
     own = {"v": {"e": "RedditVideo", "id": "v"}}
     assert media.of({"media_metadata": own}) == {
         "v": ["https://v.redd.it/v/DASHPlaylist.mpd"]
@@ -130,6 +136,8 @@ def test_every_kind_of_picture_and_video_is_found():
     "entry",
     [
         {"url": "https://example.com/story.html"},
+        {"url": "https://example.com/image.jpg", "post_hint": "image"},
+        {"media_metadata": {"a": {"s": {"u": "https://example.com/a.png"}}}},
         {"media_metadata": {"giphy|abc": {"s": {"u": "https://x/y"}}}},
         {"media_metadata": {"../../etc": {"s": {"u": "https://x/y"}}}},
         {"media_metadata": {"gone": {"status": "failed"}}},
@@ -177,6 +185,8 @@ def test_a_video_is_kept_with_its_sound_and_served_in_parts(client, sync, web):
     with av.open(str(media.folder() / "vid1.mp4")) as made:
         assert sorted(s.type for s in made.streams) == ["audio", "video"]
         assert sum(1 for _ in made.decode(video=0)) == 10
+    whole = (media.folder() / "vid1.mp4").read_bytes()
+    assert whole.index(b"moov") < whole.index(b"mdat")  # it plays before it is all here
     assert '<video class="video"' in client.get("/item/abc123/copy").text
     part = client.get("/media/vid1.mp4", headers={"Range": "bytes=4-7"})
     assert (part.status_code, part.content) == (206, b"ftyp")
@@ -190,6 +200,80 @@ def test_a_video_with_no_manifest_is_kept_from_its_own_address(sync, web, manife
     web.files = {MANIFEST: manifest, fallback: ("video/mp4", b"MP4!")}
     assert sync(post=VIDEO)[0] == "success"
     assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
+
+
+@pytest.mark.parametrize("why", ["half a manifest", "a full disk"])
+def test_trouble_here_never_leaves_a_video_silent(sync, web, monkeypatch, why):
+    web.files = {
+        MANIFEST: ("application/dash+xml", PARTS.encode()),
+        "https://v.redd.it/vid1/DASH_720.mp4": ("video/mp4", clip("video")),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": ("video/mp4", clip("audio")),
+        VIDEO["media"]["reddit_video"]["fallback_url"]: ("video/mp4", b"MP4!"),
+    }
+    if why == "half a manifest":
+        half = PARTS[: PARTS.index("AUDIO_64")].encode()
+        web.files[MANIFEST] = ("application/dash+xml", half)
+    else:
+
+        def join(parts, path):
+            raise av.error.OSError(28, "No space left on device")
+
+        monkeypatch.setattr(media, "join", join)
+    assert sync(post=VIDEO)[0] == "partial"
+    assert held() == [] and store.waiting_media() == 1
+
+
+def test_a_file_that_never_says_its_size_stops_at_the_limit(sync, web, monkeypatch):
+    monkeypatch.setattr(media, "MAX_BYTES", 5)
+    web.files = {"https://i.redd.it/pic1.png": ("image/png", b"123456", 0)}
+    sync(post=PICTURE)
+    assert held() == []
+
+
+@pytest.mark.parametrize(("status", "asked"), [(404, 13), (403, 10)])
+def test_a_gallery_that_is_gone_does_not_hold_up_the_rest(sync, web, status, asked):
+    many = {}
+    for n in range(12):
+        many |= inside(f"p{n}", u=f"https://preview.redd.it/p{n}")
+        web.files[f"https://preview.redd.it/p{n}"] = (status, b"")
+    last = comment("c1", media_metadata=inside("z", u="https://preview.redd.it/z"))
+    web.files["https://preview.redd.it/z"] = ("image/png", b"PNG!")
+    run, sources = sync(last, post={"media_metadata": many})
+    assert len(web.asked) == asked
+    if status == 404:
+        assert (run, held()) == ("success", ["z.png"])
+    else:
+        assert sources["pictures and videos"] == "Reddit refused ten files in a row"
+
+
+def test_a_newer_copy_asks_afresh_for_what_was_given_up(app, user, sync, web):
+    for _ in range(3):
+        sync(post=PICTURE)
+        make_due()
+    assert store.waiting_media() == 0 and held() == []
+    web.files = {"https://i.redd.it/pic1.png": ("image/png", b"PNG!")}
+    store.get_db().run("UPDATE threads SET due = '2000-01-01'")
+    sync(post=PICTURE)
+    assert held() == ["pic1.png"]
+
+
+def test_a_saved_comment_shows_its_own_picture(client, app, user, sync, web):
+    store.insert_item(
+        user_id=user.id,
+        reddit_id="c9",
+        reddit_fullname="t1_c9",
+        item_type="comment",
+        subreddit="Python",
+        author="x",
+        permalink="https://reddit.com/r/Python/comments/abc123/a/c9",
+        created_utc=datetime(2026, 1, 1),
+        body="![img](p9)",
+    )
+    web.files = {"https://preview.redd.it/p9.png?a=1&s=2": ("image/png", b"PNG!")}
+    sync(comment("c9", body="![img](p9)", media_metadata=inside("p9")))
+    text = client.get("/item/c9/copy").text
+    ids = re.findall(r' id="([^"]+)"', text)
+    assert text.count('class="medium"') == 2 and len(ids) == len(set(ids))
 
 
 def test_a_video_whose_sound_fails_today_is_asked_for_again_not_kept_silent(sync, web):
@@ -283,13 +367,15 @@ def test_a_newer_copy_keeps_the_picture_reddit_removed():
     new = {"url": "https://www.reddit.com/r/x", "media_metadata": inside("b")}
     joined = threads.join(old, new)
     assert set(media.of(joined)) == {"pic1", "a", "b"}
+    failed = {"media_metadata": {"a": {"status": "failed"}}}
+    assert "a" in media.of(threads.join(joined, failed))
     assert threads.join({}, new) == new
 
 
 @pytest.mark.parametrize(
     ("typed", "shown"),
     [
-        ('a ![img](x1)![img](x2 "cap") b', "a  b"),
+        ('a ![img](x1) ![img](x2 "cap") b', "a [picture] [picture] b"),
         ("![gif](giphy|Ab9|downsized)", "https://giphy.com/gifs/Ab9"),
         ("the [docs](https://a.b/c\\_d) here", "the docs (https://a.b/c_d) here"),
         ("[https://a.b/c](https://a.b/c)", "https://a.b/c"),
@@ -301,3 +387,14 @@ def test_a_newer_copy_keeps_the_picture_reddit_removed():
 def test_reddits_own_marks_read_as_words(typed, shown):
     text = re.sub(r"<[^>]+>", "", threads.prose(typed)).strip()
     assert text == shown
+
+
+@pytest.mark.parametrize(
+    "start", ["![gif](giphy|", "![img](", "[a](", "[", "![img](a ", "`", "[a](b "]
+)
+@pytest.mark.parametrize("again", [False, True])
+def test_hostile_text_is_read_quickly(start, again):
+    text = start * (40_000 // len(start)) if again else start + "a" * 40_000
+    began = time.monotonic()
+    threads.prose(text)
+    assert time.monotonic() - began < 2

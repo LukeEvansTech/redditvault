@@ -179,7 +179,8 @@ class RedditSyncService:
             except RedditAPIError as e:
                 if e.status in (403, 404):
                     refuse(key)
-                    refused += 1
+                    # a 404 is an answer about this one; only a 403 may be about the app
+                    refused = refused + 1 if e.status == 403 else 0
                 else:
                     error = str(e)
                     in_a_row += 1

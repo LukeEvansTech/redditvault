@@ -711,11 +711,15 @@ def unlisted_threads() -> list[str]:
 
 
 def list_media(thread: str, found: dict[str, list[str]]) -> None:
-    """Put a copied thread's pictures and videos in line; one already there keeps its place."""
+    """Put a copied thread's pictures and videos in line. One not held is asked for afresh: a
+    newer copy may know better addresses, and Reddit may only have been refusing for a while.
+    """
     now = _stamp(datetime.utcnow())
     with get_db().tx() as c:
         c.executemany(
-            "INSERT OR IGNORE INTO media (media_id, addresses, due) VALUES (?, ?, ?)",
+            "INSERT INTO media (media_id, addresses, due) VALUES (?, ?, ?)"
+            " ON CONFLICT (media_id) DO UPDATE SET addresses = excluded.addresses,"
+            " due = excluded.due, refused = 0 WHERE file IS NULL",
             [(i, "\n".join(urls), now) for i, urls in found.items()],
         )
         c.execute("UPDATE threads SET listed = 1 WHERE thread_id = ?", (thread,))
