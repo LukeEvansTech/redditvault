@@ -130,6 +130,12 @@ def reddit_server(app):
     server.close()
 
 
+@pytest.fixture
+def no_copies(monkeypatch):
+    """For tests of the saved list alone: a sync that copies no threads."""
+    monkeypatch.setattr(store, "due_threads", lambda user_id: [])
+
+
 def wait_idle(app, seconds: float = 10.0) -> None:
     """Wait for a background sync to end: it holds the lock until it has written its run."""
     deadline = time.monotonic() + seconds

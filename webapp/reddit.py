@@ -336,3 +336,128 @@ def unsave(
     refused before doing anything, so it cannot unsave twice; and unsave sets the state "not
     saved", so a repeat would leave the same state in any case."""
     _api(cfg, "POST", "/api/unsave", token, patience, form={"id": fullname})
+
+
+# Values that repeat another field as HTML, or repeat the tree the parent ids already hold.
+_DERIVED = {"body_html", "selftext_html", "replies"}
+MORE_BATCH = 100  # the most ids /api/morechildren takes
+MORE_ASKS = 3
+# What the pod's memory holds; the rest of a larger thread is left out.
+MAX_COMMENTS = 10_000
+
+
+def _slim(item: dict) -> dict:
+    """What Reddit said about a post or comment, without its empty values."""
+    return {k: v for k, v in item.items() if v and k not in _DERIVED}
+
+
+def _listed(children: Any) -> tuple[list[dict], list[str], list[str]]:
+    """The comments in a listing at every depth, the ids it left out, and the comments whose
+    replies need a call of their own ("continue this thread")."""
+    comments, ids, deeper = [], [], []
+    stack = [children]
+    try:
+        while stack:
+            for child in stack.pop():
+                data = child["data"]
+                if child["kind"] == "more":
+                    ids += data["children"]
+                    if not data["children"]:
+                        deeper.append(data["parent_id"].removeprefix("t1_"))
+                    continue
+                if not all(isinstance(data[k], str) for k in ("id", "parent_id")):
+                    raise TypeError
+                comments.append(_slim(data))
+                if data.get("replies"):
+                    stack.append(data["replies"]["data"]["children"])
+    except (KeyError, TypeError, AttributeError):
+        raise RedditAPIError("Reddit returned an invalid thread.") from None
+    return comments, ids, deeper
+
+
+def thread(  # pylint: disable=too-many-locals,too-many-statements
+    cfg: Settings, token: str, thread_id: str
+) -> tuple[dict, dict[str, dict], set[str], RedditAPIError | None]:
+    """A whole thread: the post, every comment Reddit gives by id, those it listed but did not
+    give (removed ones, nearly always), and the last failure in reading its parts, if any.
+    """
+    patience = Patience(cfg)
+    comments: dict[str, dict] = {}
+    asks: dict[str, int] = {}  # ids still wanted, and how often each was asked for
+    lost: set[str] = set()
+    deeper: list[str] = []
+    opened = set()
+
+    def take(children: Any) -> None:
+        found, ids, under = _listed(children)
+        comments.update((c["id"], c) for c in found)
+        for i in ids:
+            if i not in comments and i not in lost:
+                asks.setdefault(i, 0)
+        deeper.extend(c for c in under if c not in opened)
+
+    def read(**params: Any) -> dict:
+        page = _api(
+            cfg,
+            "GET",
+            f"/comments/{thread_id}",
+            token,
+            patience,
+            params={"limit": 500, "depth": 10, **params},
+        )
+        try:
+            post = page[0]["data"]["children"][0]["data"]
+            if post["id"] != thread_id:
+                raise ValueError
+            take(page[1]["data"]["children"])
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise RedditAPIError("Reddit returned an invalid thread.") from None
+        return post
+
+    def more(batch: list[str]) -> None:
+        params = {
+            "link_id": f"t3_{thread_id}",
+            "children": ",".join(batch),
+            "api_type": "json",
+        }
+        reply = _api(cfg, "GET", "/api/morechildren", token, patience, params=params)
+        try:
+            take(reply["json"]["data"]["things"])
+        except (KeyError, TypeError):
+            raise RedditAPIError("Reddit returned an invalid thread.") from None
+
+    post = _slim(read())
+    stopped, failures = None, 0
+    while (asks or deeper) and len(comments) < MAX_COMMENTS and failures < 3:
+        cfg.sleep(0.5)
+        root = deeper.pop() if deeper else None
+        batch = [] if root else list(asks)[:MORE_BATCH]
+        tried = {i: asks.pop(i) + 1 for i in batch}
+        try:
+            if root:
+                opened.add(root)
+                read(comment=root)
+            else:
+                more(batch)
+        except Unauthorized:
+            raise
+        except RedditAPIError as e:
+            # The thread itself was read: keep it, whatever happens to one part of it.
+            if root:
+                lost.add(f"under {root}")
+            if e.status not in (403, 404):
+                stopped = e
+                failures += 1
+                lost.update(tried)
+                continue
+        # Reddit caps an answer without saying so: an id it left out may come when asked again.
+        for i, n in tried.items():
+            if i in comments:
+                continue
+            if n < MORE_ASKS:
+                asks[i] = n
+            else:
+                asks.pop(i, None)
+                lost.add(i)
+    lost.update(asks, (f"under {root}" for root in deeper))
+    return post, comments, lost - set(comments), stopped

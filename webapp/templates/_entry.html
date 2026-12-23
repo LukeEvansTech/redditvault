@@ -16,6 +16,7 @@
   {% if item.notes %}<p class="record">{{ item.notes }}</p>{% endif %}
   <p class="small">{{ words.author(item) }}</p>
   <div class="acts wrap">
+    {% if thread_id(item) in copied %}<a class="btn" href="/item/{{ item.reddit_id }}/copy">{{ words.COPY }}</a>{% endif %}
     <form class="inline" method="post" action="/item/{{ item.reddit_id }}/review">
       <input type="hidden" name="next" value="{{ here }}">
       <input type="hidden" name="seen" value="{{ 1 if item.reviewed else 0 }}">

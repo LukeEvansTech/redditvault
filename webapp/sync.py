@@ -7,7 +7,7 @@ from typing import Any
 
 from fieldkit import collect, notify, runs
 
-from . import reddit, runtime, store, words
+from . import reddit, runtime, store, threads, words
 from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
@@ -115,7 +115,7 @@ class RedditSyncService:
             fields.update(
                 title=item.get("title"),
                 url=item.get("url"),
-                selftext=selftext[:2000] if selftext else None,
+                selftext=selftext or None,
                 is_self=item.get("is_self"),
                 num_comments=(
                     int(float(item.get("num_comments") or 0))
@@ -125,9 +125,7 @@ class RedditSyncService:
             )
         else:
             body = item.get("body") or ""
-            fields.update(
-                body=body[:2000] if body else None, post_title=item.get("link_title")
-            )
+            fields.update(body=body or None, post_title=item.get("link_title"))
 
         store.insert_item(**fields)
 
@@ -139,6 +137,47 @@ class RedditSyncService:
             int(float(item.get("score", existing.score) or 0)),
             None if nc is None else int(float(nc)),
         )
+
+    def copy_threads(self) -> str | None:
+        """Copy every thread that is due. Returns why some could not be read, or None; those
+        are asked for again tomorrow."""
+        error, in_a_row, refused = None, 0, 0
+        for thread_id in store.due_threads(self.user.id):
+            store.postpone_thread(thread_id)
+            try:
+                self._copy_thread(thread_id)
+                in_a_row = refused = 0
+            except RedditAPIError as e:
+                if e.status in (403, 404):
+                    store.refuse_thread(thread_id)
+                    refused += 1
+                else:
+                    error = str(e)
+                    in_a_row += 1
+            # One odd thread must not cost the others.
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                log.error("Thread %s not copied: %s", thread_id, type(e).__name__)
+                error = f"A thread could not be stored ({type(e).__name__})"
+                in_a_row += 1
+            if refused == 10:  # not these threads: Reddit is refusing the app
+                return "Reddit refused ten threads in a row"
+            if in_a_row == 3:  # Reddit is down or limiting: leave the rest
+                break
+            self.cfg.sleep(0.5)
+        return error
+
+    def _copy_thread(self, thread_id: str) -> None:
+        try:
+            found = reddit.thread(self.cfg, self._token, thread_id)
+        except reddit.Unauthorized:
+            if not self._refresh():
+                raise
+            found = reddit.thread(self.cfg, self._token, thread_id)
+        post, comments, missing, stopped = found
+        threads.keep(self.user.id, thread_id, post, comments, missing)
+        if stopped:  # what was read is kept, and the rest is asked for tomorrow
+            store.postpone_thread(thread_id)
+            raise stopped
 
     def unsave_item(self, fullname: str) -> bool:
         """
@@ -289,6 +328,9 @@ def _run_sync(
         sync_service = RedditSyncService(user, runtime.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
         runs.source(ledger, run_id, "reddit", count=sync_service.read)
+        # Named only when it falls short: its count would add threads to the items read.
+        if left := sync_service.copy_threads():
+            runs.source(ledger, run_id, "threads", error=left)
         runs.finish(ledger, run_id)
 
         return {
