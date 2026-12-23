@@ -1,5 +1,7 @@
 """Every word the pages and the phone show about an item, a filter or a sync, in one place."""
 
+from html import unescape
+
 from fieldkit.pages import count
 
 ALL = "All"
@@ -134,12 +136,16 @@ def failure(error: str) -> str:
 def title(item) -> str:
     """The line an item is listed under."""
     if item.item_type == "post":
-        return item.title or "Untitled post"
-    return f"Comment on: {item.post_title}" if item.post_title else "Comment"
+        return unescape(item.title or "") or "Untitled post"
+    return f"Comment on: {unescape(item.post_title)}" if item.post_title else "Comment"
 
 
 def _own(item) -> str | None:
-    return (item.selftext if item.item_type == "post" else item.body) or None
+    # Reddit's API answers with &, < and > escaped, and the store keeps its answer as it came
+    return (
+        unescape((item.selftext if item.item_type == "post" else item.body) or "")
+        or None
+    )
 
 
 def text(item) -> str | None:
@@ -147,7 +153,7 @@ def text(item) -> str | None:
     if _own(item):
         return _own(item)
     if item.item_type == "post" and not item.is_self and item.url:
-        return str(item.url)
+        return unescape(str(item.url))
     return None
 
 
