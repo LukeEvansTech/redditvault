@@ -13,6 +13,19 @@
   {% if entry.id == item.reddit_id %}{{ fkp.badge(words.SAVED_BADGE, words.REVIEWED_TONE) }}{% endif %}
 </div>
 {%- endmacro %}
+{% macro shown(entry) -%}
+{% set held = inside[entry.id] | select("in", files) | list %}
+{% if held %}
+<div class="tags">
+  {% for i in held %}
+  {% set src = "/media/" ~ files[i] %}
+  {% if src.endswith(".mp4") %}<video class="video" controls playsinline preload="metadata" src="{{ src }}" aria-label="{{ words.VIDEO }}"></video>
+  {% else %}{{ fkp.picture(src, words.PICTURE, full=src, id=entry.id ~ "-" ~ i, cls="medium") }}{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% if held | length < inside[entry.id] | length %}<p class="muted small">{{ words.no_file_text(inside[entry.id] | length - held | length) }}</p>{% endif %}
+{%- endmacro %}
 {% if item.item_type == "comment" %}
 <section class="panel" aria-labelledby="mine">
   {% call fkp.panel_head(words.SAVED_COMMENT, id="mine") %}
@@ -26,6 +39,7 @@
     {{ facts(post) }}
     {% if post.selftext %}<div class="prose">{{ prose(post.selftext) }}</div>{% endif %}
     {% if post.url and not post.is_self %}<div class="prose">{{ prose(post.url) }}</div>{% endif %}
+    {{ shown(post) }}
   </div>
 </section>
 <section class="panel" aria-labelledby="talk">
@@ -40,6 +54,7 @@
     <article id="{{ comment.id }}">
       {{ facts(comment) }}
       <div class="prose">{{ prose(comment.body) }}</div>
+      {{ shown(comment) }}
     </article>
     {% endfor %}
     {% for _ in range(ns.depth) %}</blockquote>{% endfor %}

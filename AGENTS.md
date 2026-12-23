@@ -22,7 +22,8 @@ and the phone, as fieldkit's `APP.md` allows an app that differs.
   `python -m webapp sync [--full] [--no-notify]` runs one sync; the app also runs one daily
   and on Sync now, all behind the run lock; `python -m webapp push-test` sends a test alert), `store.py` (SQLite through fieldkit.db),
   `threads.py` (the copies of whole threads: joining a newer to an older, and the rows of
-  `/item/<id>/copy`), `categories.py`, `config.py`.
+  `/item/<id>/copy`), `media.py` (the pictures and videos in those copies: which there are, and
+  fetching each into `media/` beside the database), `categories.py`, `config.py`.
 - `Dockerfile`, `docker-compose.yml` — container build/run for the webapp.
 
 ## Commands
@@ -56,6 +57,12 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   tries. Any other failure is on the run as the source `threads`, so the run reads as partial,
   and three in a row (or ten refusals) stop the copying for that sync. A thread that fails part way keeps what was
   read.
+- **Pictures and videos follow the same rule**, after the threads, as the source
+  `pictures and videos`. They come from Reddit's file servers, not its API, and only through
+  `net.open_public`. A file is written beside its place and moved there whole, so a file with its
+  own name is a complete one. Reddit keeps a video's picture and sound apart; they are joined
+  without re-encoding, and a failure in reading the sound is asked for again, never kept silent.
+  Fetching stops while less than `media.ROOM` is free: the database is on the same disk.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
 - **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`

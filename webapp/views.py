@@ -7,10 +7,10 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import guard, pages
+from fieldkit import guard, images, pages
 from fieldkit import reddit as reddit_links
 
-from . import runtime, store, threads, words
+from . import media, runtime, store, threads, words
 from .auth import flash
 from .sync import sync_running, unsave_user_item
 
@@ -109,6 +109,7 @@ def index(
         "saved",
         last_failure=last_failure(),
         to_copy=len(store.due_threads(user.id)),
+        to_fetch=store.waiting_media(),
         categories=[  # linked chips for the shared macro
             {
                 "text": c["name"],
@@ -219,6 +220,10 @@ def saved_copy(request: Request, item_id: str):
         top = threads.top_of(copy, item_id)
         at = next(n for n, c in enumerate(tops) if c["id"] == top)
         saved_page = at // COPY_PAGE + 1
+    shown = list(threads.rows(tops[pg.offset : pg.offset + COPY_PAGE], under))
+    inside = {
+        e["id"]: list(media.of(e)) for e in (copy["post"], *(c for _, c in shown))
+    }
     return render(
         request,
         "copy.html",
@@ -226,11 +231,27 @@ def saved_copy(request: Request, item_id: str):
         item=item,
         row=row,
         post=copy["post"],
-        rows=list(threads.rows(tops[pg.offset : pg.offset + COPY_PAGE], under)),
+        rows=shown,
+        inside=inside,
+        files=store.media_files([i for ids in inside.values() for i in ids]),
         pg=pg,
         saved_page=saved_page,
         prose=threads.prose,
         written=threads.when,
+    )
+
+
+@router.get("/media/{name}")
+def media_file(request: Request, name: str):
+    """A picture or video the vault holds; the player asks for a video in parts."""
+    media_id, _, ending = name.rpartition(".")
+    if store.media_files([media_id]).get(media_id) != name:
+        raise HTTPException(404)
+    return images.response(
+        request,
+        media.folder() / name,
+        immutable=True,
+        media_type=media.KINDS[f".{ending}"],
     )
 
 

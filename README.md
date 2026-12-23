@@ -99,7 +99,12 @@ post and every comment Reddit gives, compressed in the database. A thread under 
 is copied once more a week later, and words since deleted on Reddit are kept from the first
 copy. **Saved copy** on an item opens it. The first sync after an upgrade copies every
 thread, which takes hours for a large vault; if it is cut off, the next sync carries on.
-Images and videos are not copied.
+
+Then it fetches the pictures and videos in those copies, in posts and comments alike, into
+`media/` beside the database, and the saved copy shows them. Allow a few megabytes a thread.
+Fetching stops while less than 500 MB is free. Giphy reactions, embedded players (YouTube) and
+the pages a post links to are not kept.
+
 There are no API keys. Besides its pages, `/health` and `/metrics`, the app
 answers JSON for a phone app under `/api/v1` (`webapp/phone.py`): the same lists,
 filters, words and writes as the pages, plus the sync's status and runs. The
