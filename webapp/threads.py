@@ -96,6 +96,22 @@ def load(thread_id: str) -> dict | None:
     return json.loads(gzip.decompress(row.data)) if row and row.data else None
 
 
+def own_text(item: store.Record) -> str | None:
+    """An item's text for its own page. One of exactly ``store.CUT`` characters was cut when it
+    was saved: if it was edited since, the copy has a whole one; if not, it says where it stops.
+    """
+    post = item.item_type == "post"
+    shown = words.text(item)
+    if len((item.selftext if post else item.body) or "") != store.CUT:
+        return shown
+    copy = load(store.thread_id(item) or "") or {"post": {}, "comments": {}}
+    own = copy["post"] if post else copy["comments"].get(item.reddit_id, {})
+    whole = own.get("selftext" if post else "body") or ""
+    if len(whole) > store.CUT:
+        return unescape(whole)
+    return f"{shown}…\n\n{words.CUT_SHORT}"
+
+
 def when(entry: dict) -> datetime:
     """When a post or comment was written."""
     return datetime.fromtimestamp(entry.get("created_utc", 0), UTC)

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fieldkit import api, guard
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from . import store, words
+from . import store, threads, words
 from .categories import get_all_categories
 from .sync import start, sync_running, unsave_user_item
 from .views import last_failure
@@ -104,7 +104,7 @@ def card(item: Any, full: bool = False) -> dict[str, Any]:
         "unsave_ask": None if archived else words.UNSAVE_ASK,
     }
     if full:
-        out["text"] = words.text(item)
+        out["text"] = threads.own_text(item)
         out["synced_at"] = _iso(item.synced_at)
     return out
 

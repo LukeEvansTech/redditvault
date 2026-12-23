@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from webapp import store, threads
+from webapp import store, threads, words
 from webapp.sync import sync_user_items
 
 SAVED = "GET /user/testuser/saved"
@@ -400,6 +400,26 @@ def test_a_saved_text_once_cut_is_made_whole(vault, reddit_server):
     sync_user_items(vault.id)
     assert store.get_item(vault.id, "p1").selftext == whole
     assert store.get_item(vault.id, "p2").selftext == "x" * store.CUT
+    # its own page shows the whole of what it says now
+    assert threads.own_text(store.get_item(vault.id, "p2")) == whole
+
+
+@pytest.mark.parametrize("kind", ["post", "comment"])
+def test_a_cut_text_gone_from_reddit_says_where_it_stops(vault, reddit_server, kind):
+    cut = "R&amp;D " * 250
+    if kind == "post":
+        store.get_db().run("UPDATE saved_items SET selftext = ?", cut)
+        answer = page(post={"selftext": "[removed]"})
+    else:
+        _saved_comment(vault, "c1")
+        store.get_db().run("UPDATE saved_items SET body = ?", cut)
+        answer = page(comment("c1", body="[deleted]"))
+    rid = "abc123" if kind == "post" else "c1"
+    said = "R&D " * 250 + "…\n\n" + words.CUT_SHORT
+    assert threads.own_text(store.get_item(vault.id, rid)) == said  # before any copy
+    reddit_server.on("GET /comments/abc123", answer)
+    sync_user_items(vault.id)
+    assert threads.own_text(store.get_item(vault.id, rid)) == said
 
 
 def test_a_new_save_keeps_its_whole_text(vault, reddit_server):
