@@ -4,6 +4,8 @@ jinja2
 # shortcut: opentelemetry-api 1.46.0 breaks fastapi 0.165 at start-up; drop when fastapi follows
 opentelemetry-api<1.47
 python-multipart
+# Joins the picture and sound of a Reddit video, which come as two files
+av
 # Signs the session cookie that carries the OAuth state
 itsdangerous
 # Zoneinfo data for the sync schedule: the slim image may not carry it

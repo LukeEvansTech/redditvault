@@ -1,13 +1,13 @@
 """Reddit saved items sync service."""
 
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
 from fieldkit import collect, notify, runs
 
-from . import reddit, runtime, store, threads, words
+from . import media, reddit, runtime, store, threads, words
 from .auth import refresh_access_token
 from .categories import categorize_subreddit
 from .ledger import open_ledger
@@ -139,32 +139,69 @@ class RedditSyncService:
         )
 
     def copy_threads(self) -> str | None:
-        """Copy every thread that is due. Returns why some could not be read, or None; those
-        are asked for again tomorrow."""
+        """Copy every thread that is due. Returns why some could not be read, or None."""
+        return self._each(
+            "thread",
+            store.due_threads(self.user.id),
+            store.postpone_thread,
+            self._copy_thread,
+            store.refuse_thread,
+        )
+
+    def copy_media(self) -> str | None:
+        """Fetch every picture and video in the copies that is due, as ``copy_threads``."""
+        for thread_id in store.unlisted_threads():
+            store.list_media(thread_id, media.in_copy(threads.load(thread_id) or {}))
+        return self._each(
+            "file",
+            store.due_media(),
+            store.postpone_media,
+            self._copy_media,
+            store.refuse_media,
+            enough=25,  # a gallery holds 20, and all of one may be gone
+        )
+
+    def _each(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        noun: str,
+        due: list[str],
+        postpone: Callable[[str], None],
+        copy: Callable[[str], None],
+        refuse: Callable[[str], None],
+        enough: int = 10,
+    ) -> str | None:
+        """Copy each of these. Returns why some could not be, or None; those are asked for again
+        tomorrow."""
         error, in_a_row, refused = None, 0, 0
-        for thread_id in store.due_threads(self.user.id):
-            store.postpone_thread(thread_id)
+        for key in due:
+            postpone(key)
             try:
-                self._copy_thread(thread_id)
+                copy(key)
                 in_a_row = refused = 0
             except RedditAPIError as e:
                 if e.status in (403, 404):
-                    store.refuse_thread(thread_id)
-                    refused += 1
+                    refuse(key)
+                    # a 404 is an answer about this one; only a 403 may be about the app
+                    refused = refused + 1 if e.status == 403 else 0
                 else:
                     error = str(e)
                     in_a_row += 1
-            # One odd thread must not cost the others.
+            # One odd one must not cost the others.
             except Exception as e:  # pylint: disable=broad-exception-caught
-                log.error("Thread %s not copied: %s", thread_id, type(e).__name__)
-                error = f"A thread could not be stored ({type(e).__name__})"
+                log.error("%s %s not copied: %s", noun, key, type(e).__name__)
+                error = f"A {noun} could not be stored ({type(e).__name__})"
                 in_a_row += 1
-            if refused == 10:  # not these threads: Reddit is refusing the app
-                return "Reddit refused ten threads in a row"
+            if refused == enough:  # not these: Reddit is refusing the app
+                return f"Reddit refused {enough} {noun}s in a row"
             if in_a_row == 3:  # Reddit is down or limiting: leave the rest
                 break
             self.cfg.sleep(0.5)
         return error
+
+    def _copy_media(self, media_id: str) -> None:
+        if media.full():
+            raise RedditAPIError(words.DISK_FULL)
+        store.put_media(media_id, media.fetch(media_id, *store.media_wanted(media_id)))
 
     def _copy_thread(self, thread_id: str) -> None:
         try:
@@ -328,9 +365,13 @@ def _run_sync(
         sync_service = RedditSyncService(user, runtime.config)
         new_count, updated_count = sync_service.sync_saved_items(full_sync)
         runs.source(ledger, run_id, "reddit", count=sync_service.read)
-        # Named only when it falls short: its count would add threads to the items read.
-        if left := sync_service.copy_threads():
-            runs.source(ledger, run_id, "threads", error=left)
+        # Named only when they fall short: their counts would add to the items read.
+        for name, copy in (
+            ("threads", sync_service.copy_threads),
+            ("pictures and videos", sync_service.copy_media),
+        ):
+            if left := copy():
+                runs.source(ledger, run_id, name, error=left)
         runs.finish(ledger, run_id)
 
         return {

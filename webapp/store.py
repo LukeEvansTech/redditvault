@@ -8,6 +8,7 @@ because the old schema had none in the file.
 """
 
 import re
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fieldkit import runs
-from fieldkit.db import DB
+from fieldkit.db import DB, add_column
 
 from . import runtime
 
@@ -87,6 +88,13 @@ CREATE TABLE IF NOT EXISTS threads (
     comments INTEGER,
     missing INTEGER,
     data BLOB
+);
+CREATE TABLE IF NOT EXISTS media (
+    media_id TEXT PRIMARY KEY,
+    addresses TEXT NOT NULL,
+    due DATETIME,
+    refused INTEGER NOT NULL DEFAULT 0,
+    file TEXT
 );
 """
 CUT = 2000  # saved text was once cut to this many characters
@@ -202,7 +210,12 @@ def db_path(uri: str, instance_path: str) -> Path:
 
 def open_db(uri: str, instance_path: str) -> DB:
     """Open the file, creating whatever tables it lacks, the run ledger's included."""
-    return DB(db_path(uri, instance_path), SCHEMA + runs.SCHEMA)
+
+    def migrate(c: sqlite3.Connection) -> None:
+        # Whether a copy's pictures and videos are in ``media``. A newer copy resets it.
+        add_column(c, "threads", "listed", "INTEGER NOT NULL DEFAULT 0")
+
+    return DB(db_path(uri, instance_path), SCHEMA + runs.SCHEMA, migrate)
 
 
 def get_db() -> DB:
@@ -659,6 +672,11 @@ def put_thread(
     )
 
 
+def _tomorrow() -> str | None:
+    # an hour short of a day, so the next daily sync asks
+    return _stamp(datetime.utcnow() + timedelta(hours=23))
+
+
 def postpone_thread(thread: str) -> None:
     """Leave this thread for tomorrow. Written before each read, so one that fails, or that
     takes the process down with it, does not come first again; a stored copy sets its own.
@@ -667,8 +685,7 @@ def postpone_thread(thread: str) -> None:
         "INSERT INTO threads (thread_id, due) VALUES (?, ?)"
         " ON CONFLICT (thread_id) DO UPDATE SET due = excluded.due",
         thread,
-        # an hour short of a day, so the next daily sync asks
-        _stamp(datetime.utcnow() + timedelta(hours=23)),
+        _tomorrow(),
     )
 
 
@@ -679,6 +696,88 @@ def refuse_thread(thread: str) -> None:
         " due = CASE WHEN refused + 1 < ? THEN due END WHERE thread_id = ?",
         REFUSALS,
         thread,
+    )
+
+
+# Pictures and videos
+
+
+def unlisted_threads() -> list[str]:
+    """The copied threads whose pictures and videos are not in ``media`` yet."""
+    rows = get_db().all(
+        "SELECT thread_id FROM threads WHERE copied IS NOT NULL AND NOT listed"
+    )
+    return [r["thread_id"] for r in rows]
+
+
+def list_media(thread: str, found: dict[str, list[str]]) -> None:
+    """Put a copied thread's pictures and videos in line. One not held is asked for afresh: a
+    newer copy may know better addresses, and Reddit may only have been refusing for a while.
+    """
+    now = _stamp(datetime.utcnow())
+    with get_db().tx() as c:
+        c.executemany(
+            "INSERT INTO media (media_id, addresses, due) VALUES (?, ?, ?)"
+            " ON CONFLICT (media_id) DO UPDATE SET addresses = excluded.addresses,"
+            " due = excluded.due, refused = 0 WHERE file IS NULL",
+            [(i, "\n".join(urls), now) for i, urls in found.items()],
+        )
+        c.execute("UPDATE threads SET listed = 1 WHERE thread_id = ?", (thread,))
+
+
+def due_media() -> list[str]:
+    """The pictures and videos to fetch now, in the order they fell due; those once refused go
+    last, so a gallery that is gone never holds up a new picture."""
+    rows = get_db().all(
+        "SELECT media_id FROM media WHERE due <= ? ORDER BY refused, due, rowid",
+        _stamp(datetime.utcnow()),
+    )
+    return [r["media_id"] for r in rows]
+
+
+def waiting_media() -> int:
+    """How many are still asked for."""
+    row = get_db().one("SELECT count(*) AS n FROM media WHERE due IS NOT NULL")
+    return int(row["n"]) if row else 0
+
+
+def media_wanted(media_id: str) -> tuple[list[str], bool]:
+    """Where to ask for one, best first, and whether a refusal now would be the last."""
+    row = get_db().one("SELECT * FROM media WHERE media_id = ?", media_id)
+    if row is None:
+        return [], True
+    return row["addresses"].split("\n"), row["refused"] + 1 >= REFUSALS
+
+
+def media_files(ids: list[str]) -> dict[str, str]:
+    """The file of each of these that is held."""
+    marks = ", ".join("?" * len(ids))
+    rows = get_db().all(
+        f"SELECT media_id, file FROM media WHERE file IS NOT NULL AND media_id IN ({marks})",
+        *ids,
+    )
+    return {r["media_id"]: r["file"] for r in rows}
+
+
+def put_media(media_id: str, file: str) -> None:
+    """One is held now."""
+    get_db().run(
+        "UPDATE media SET file = ?, due = NULL WHERE media_id = ?", file, media_id
+    )
+
+
+def postpone_media(media_id: str) -> None:
+    """Leave this one for tomorrow, written before each fetch as ``postpone_thread`` is."""
+    get_db().run("UPDATE media SET due = ? WHERE media_id = ?", _tomorrow(), media_id)
+
+
+def refuse_media(media_id: str) -> None:
+    """Reddit would not give this one: after REFUSALS stop asking."""
+    get_db().run(
+        "UPDATE media SET refused = refused + 1,"
+        " due = CASE WHEN refused + 1 < ? THEN due END WHERE media_id = ?",
+        REFUSALS,
+        media_id,
     )
 
 

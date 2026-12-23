@@ -46,6 +46,9 @@ NO_COPY = "No saved copy of this thread yet"
 SAVED_COMMENT = "The comment you saved"
 IN_THREAD = "Show it in the conversation"
 CONVERSATION = "Conversation"
+DISK_FULL = "The disk is nearly full, so no more pictures or videos were kept"
+PICTURE, VIDEO = "Picture", "Video"
+PICTURE_MARK = "[picture]"  # where the text had one; it is drawn below the text
 NO_COMMENTS = "Nobody had commented when this was copied."
 SAVED_BADGE = "saved"
 
@@ -88,6 +91,16 @@ def category_text(shown: int, total: int) -> str:
 def copying_text(left: int) -> str:
     """The home page's line while threads wait to be copied."""
     return f"{count(left, 'thread', sep=True)} still to copy"
+
+
+def fetching_text(left: int) -> str:
+    """The home page's line while pictures and videos wait to be fetched."""
+    return f"{count(left, 'picture or video', 'pictures and videos', sep=True)} still to copy"
+
+
+def no_file_text(n: int) -> str:
+    """Under a post or comment: pictures and videos it had that are not held."""
+    return f"{count(n, 'picture or video', 'pictures and videos', sep=True)} not in this copy"
 
 
 def missing_text(n: int) -> str:
