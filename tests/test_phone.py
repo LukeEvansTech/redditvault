@@ -310,6 +310,39 @@ def test_unknown_host_refused(client, vault):
     )
 
 
+@pytest.mark.parametrize(
+    "markdown, shown",
+    [
+        (
+            "Mine:\n\n\\- **OpenCode** for coding\n\n\\- OpenTodo\n* `x`",
+            "Mine: • OpenCode for coding • OpenTodo • x",
+        ),
+        ("## A *b*\n\n---\n\n1. ***c*** **d *e* f** ~~g~~", "A b 1. c d e f g"),
+        ("&gt; &gt; said\n\n&gt;!secret!&lt; R&amp;D", "said secret R&D"),
+        (
+            "[a](https://x.example/y_(z)) [](https://x.example) ![b](https://x.example 't')",
+            "a b",
+        ),
+        ("![img](abc123) &amp;#x200B; [E]: \\[c\\]", "[picture] [E]: [c]"),
+        ("```yaml\nkey: 1\n```\n|a|b|\n|:-|-:|\n|1|2|", "key: 1 |a|b| |1|2|"),
+        ("max_age_s 5 * 3 * 2 \\*x\\* _it_ a > b", "max_age_s 5 * 3 * 2 *x* it a > b"),
+        ("[" + "w" * 199 + "](https://x.example/long) no", "w" * 199 + " …"),
+        (
+            "`*.a.example` and `*.b` `__init__.py` `C:\\_d`",
+            "*.a.example and *.b __init__.py C:\\_d",
+        ),
+        ("\\[Guide\\](https://x.example/g)", "[Guide](https://x.example/g)"),
+        ("[\\[EU\\] thing](https://x.example/g)", "[EU] thing"),
+        ("&gt; a\n&gt; ---\n&gt; b", "a b"),
+        ("[a](https://x.example/" + "b" * 1970 + ")\n\nmore words", "a more…"),
+        ("---", None),
+    ],
+)
+def test_a_preview_has_no_markdown(vault, markdown, shown):
+    store.get_db().run("UPDATE saved_items SET selftext = ?", markdown)
+    assert words.excerpt(store.get_item(vault.id, "ex1")) == shown
+
+
 def test_pages_use_the_same_words(client, vault):
     home = client.get("/").text
     assert "The last sync failed: Token refresh failed." in home

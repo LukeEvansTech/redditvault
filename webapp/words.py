@@ -1,5 +1,6 @@
 """Every word the pages and the phone show about an item, a filter or a sync, in one place."""
 
+import re
 from html import unescape
 
 from fieldkit.pages import count
@@ -74,6 +75,7 @@ NO_ITEM = "No such item."
 NO_MATCH = "No items match these filters."
 NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
 EXCERPT = 200
+CUT_SHORT = "[This copy stops at 2,000 characters.]"
 INCLUDING_ARCHIVED = " including archived"
 
 
@@ -170,12 +172,49 @@ def text(item) -> str | None:
     return None
 
 
+# Reddit's Markdown taken off a preview, in this order: code first has its marks escaped, so the
+# rules after it leave them, and escapes go last, so a typed star stays one.
+_PLAIN = [
+    (re.compile(pattern, re.M), to)
+    for pattern, to in (
+        (r">!([^\n]*?)!<", r"\1"),
+        (r"^[ \t]*(?:>[ \t]*)+", ""),
+        (r"^[ \t]*(?:(?:```|~~~)[^`\n]*|(?:[-*_][ \t]*){3,}|[|:\- \t]+)$", ""),
+        (r"^[ \t]*#{1,6}[ \t]+", ""),
+        (r"^[ \t]*(?:\\?-|[*+])[ \t]+", "• "),
+        (r"(`{1,3})([^`\n]+)\1", lambda m: re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", m[2])),
+        (r"!\[(?:img|gif)\]\([^)\n]*\)", PICTURE_MARK),
+        (
+            r"(?<!\\)!?\[((?:\\.|[^\[\]\\\n])*)\]"
+            r"\([^()\s]+(?:\([^()\s]*\)[^()\s]*)*(?: [^)\n]*)?\)",
+            r"\1",
+        ),
+        (r"(?<!\\)(\*{1,3}|~~)(?=[^\s*~])([^\n]*?[^\s\\])\1", r"\2"),
+        (r"(?<!\\)(\*{1,3})(?=[^\s*])([^*\n]*[^\s*\\])\1", r"\2"),  # one inside another
+        (r"(?<![\w\\])(_{1,3})(?=[^\s_])([^\n]*?[^\s\\])\1(?!\w)", r"\2"),
+        (r"\\([!-/:-@\[-`{-~])", r"\1"),
+    )
+]
+_READ = (
+    EXCERPT * 10
+)  # far more of a text than a preview needs, however much of it is marks
+
+
+def _plain(markdown: str) -> str:
+    """The start of a text as one run of words, for a preview."""
+    out = markdown[:_READ]
+    for pattern, to in _PLAIN:
+        out = pattern.sub(to, out)
+    out = " ".join(unescape(out).replace("\u200b", "").split())
+    return out[:EXCERPT] + "…" if len(out) > EXCERPT or len(markdown) > _READ else out
+
+
 def excerpt(item) -> str | None:
-    """The start of ``text`` the lists show; a link is never cut."""
+    """The start of ``text`` the lists show, without its Markdown; a link is never cut."""
     own = _own(item)
-    if own and len(own) > EXCERPT:
-        return own[:EXCERPT] + "…"
-    return text(item)
+    if not own:
+        return text(item)
+    return _plain(own) or None
 
 
 def sync_tone(synced) -> str:
