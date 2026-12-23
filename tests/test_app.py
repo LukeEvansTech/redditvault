@@ -80,7 +80,7 @@ def test_serve_runs_the_app_on_port_5000(monkeypatch, tmp_path):
     monkeypatch.setattr(config.Config, "DATABASE_URI", f"sqlite:///{tmp_path}/v.db")
     served = {}
     monkeypatch.setattr(
-        uvicorn, "run", lambda app, host, port: served.update(app=app, port=port)
+        uvicorn, "run", lambda app, **kw: served.update(app=app, port=kw["port"])
     )
     assert command.main(["serve"]) == 0
     assert served["port"] == 5000

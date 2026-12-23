@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from fieldkit import push
+from fieldkit import logs, push
 
 from . import runtime, store
 from .app import create_app
@@ -25,12 +25,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_parser("push-test", help="send a test alert to every registered phone")
     args = parser.parse_args(argv)
+    logs.setup()
 
     if args.command == "serve":
         import uvicorn  # pylint: disable=import-outside-toplevel
 
         # 5000 is also what the image exposes and its health check reads
-        uvicorn.run(create_app(), host="0.0.0.0", port=5000)  # nosec B104
+        uvicorn.run(
+            create_app(), host="0.0.0.0", port=5000, log_config=None  # nosec B104
+        )
         return 0
     create_app()
     if args.command == "push-test":
