@@ -85,6 +85,8 @@ services:
   `30 5 * * *`). Required: No.
 - `REDDITVAULT_TZ`: time zone the schedule is read in (default: `TZ`, then
   `UTC`). Required: No.
+- `REDDITVAULT_ARCHIVE_TOKEN`: a raindrop.io token. With it, the page a saved
+  post links to is sent there. It opens the whole account. Required: No.
 
 ## Syncing
 
@@ -103,7 +105,14 @@ thread, which takes hours for a large vault; if it is cut off, the next sync car
 Then it fetches the pictures and videos in those copies, in posts and comments alike, into
 `media/` beside the database, and the saved copy shows them. Allow a few megabytes a thread.
 Fetching stops while less than 1.5 GB is free. Giphy reactions, embedded players (YouTube) and
-the pages a post links to are not kept.
+the pages a post links to are not kept here.
+
+With `REDDITVAULT_ARCHIVE_TOKEN` the sync ends by sending the address and title of the page
+each saved post links to, to raindrop.io, which keeps a copy of the page. Links to Reddit, to a
+picture or to a video are left out, and so are links inside a post's text or a comment. The first
+sync sends those of every post still saved; one that fails is sent by the next sync. Unsaving a post leaves
+the archive's copy alone. `/metrics` says when the oldest page still to be sent was queued
+(`redditvault_archive_oldest_unsent_timestamp_seconds`, 0 for none).
 
 There are no API keys. Besides its pages, `/health` and `/metrics`, the app
 answers JSON for a phone app under `/api/v1` (`webapp/phone.py`): the same lists,

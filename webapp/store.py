@@ -10,12 +10,13 @@ because the old schema had none in the file.
 import re
 import sqlite3
 from datetime import datetime, timedelta
+from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from fieldkit import runs
+from fieldkit import archive, runs
 from fieldkit.db import DB, add_column
 
 from . import runtime
@@ -103,6 +104,12 @@ YOUNG, SETTLE = timedelta(days=30), timedelta(days=7)
 REFUSALS = (
     3  # a thread Reddit refuses (gone, or private) is asked for this often, a day apart
 )
+# Where a link post's address is not a page to keep: Reddit's own, or a video or picture.
+_NOT_PAGES = tuple(
+    "reddit.com redd.it redditmedia.com youtube.com youtu.be vimeo.com streamable.com imgur.com "
+    "giphy.com gfycat.com".split()
+)
+_FILE = re.compile(r"\.(?:jpe?g|png|gifv?|webp|mp4|webm)$", re.I)
 _THREAD = re.compile(r"/comments/([a-z0-9]+)", re.I)
 
 _STAMP = "%Y-%m-%d %H:%M:%S.%f"
@@ -215,7 +222,9 @@ def open_db(uri: str, instance_path: str) -> DB:
         # Whether a copy's pictures and videos are in ``media``. A newer copy resets it.
         add_column(c, "threads", "listed", "INTEGER NOT NULL DEFAULT 0")
 
-    return DB(db_path(uri, instance_path), SCHEMA + runs.SCHEMA, migrate)
+    return DB(
+        db_path(uri, instance_path), SCHEMA + runs.SCHEMA + archive.SCHEMA, migrate
+    )
 
 
 def get_db() -> DB:
@@ -451,6 +460,7 @@ def archive_item(user_id: int, reddit_id: str) -> bool:
             " AND coalesce(archived, 0) = 0",
             (user_id, reddit_id),
         )
+        archive.drop(c, reddit_id)
         return cur.rowcount > 0
 
 
@@ -596,7 +606,51 @@ def item_counts() -> dict:
         "SELECT count(*) AS saved_items, coalesce(sum(reviewed = 0), 0) AS unreviewed "
         "FROM saved_items"
     )
-    return dict(row)
+    # 0 with no token, or a token taken away would leave the alert on this waiting for ever
+    on = runtime.config.get("ARCHIVE_TOKEN")
+    waiting = archive.oldest(get_db()) if on else 0.0
+    return {**row, "archive_oldest_unsent_timestamp_seconds": waiting}
+
+
+# The pages saved posts link to
+
+
+def _is_page(address: str | None) -> bool:
+    """Whether a link post's address is a page worth a copy."""
+    try:
+        parts = urlsplit(unescape(address or ""))
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not host or _FILE.search(parts.path):
+        return False
+    return not any(host == site or host.endswith("." + site) for site in _NOT_PAGES)
+
+
+def queue_pages(user_id: int) -> None:
+    """Queue the page of every post still saved that was not queued before."""
+    with get_db().tx() as c:
+        c.execute(
+            "BEGIN IMMEDIATE"
+        )  # or an unsave could come between the read and the write
+        rows = c.execute(
+            "SELECT reddit_id, url FROM saved_items WHERE user_id = ? AND item_type = 'post'"
+            " AND is_self IS NOT 1 AND coalesce(archived, 0) = 0"
+            " AND reddit_id NOT IN (SELECT key FROM fk_archive)",
+            (user_id,),
+        ).fetchall()
+        for row in rows:
+            if _is_page(row["url"]):
+                archive.queue(c, row["reddit_id"])
+
+
+def linked_page(reddit_id: str) -> tuple[str, str] | None:
+    """The address and title of the page a queued post links to."""
+    row = get_db().one(
+        "SELECT url, title FROM saved_items WHERE reddit_id = ? AND item_type = 'post'",
+        reddit_id,
+    )
+    return (unescape(row["url"]), unescape(row["title"] or "")) if row else None
 
 
 # Copies of threads
