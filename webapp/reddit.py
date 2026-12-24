@@ -245,7 +245,8 @@ def _api(
                 429,
             )
         cfg.sleep(wait)
-    _pace(cfg, resp)
+    if method == "GET":  # a write has nothing after it to space out, and a person waiting
+        _pace(cfg, resp)
     if resp.status == 401:
         raise Unauthorized("Token expired", 401)
     if resp.status == 403:

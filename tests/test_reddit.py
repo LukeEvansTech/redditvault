@@ -256,6 +256,16 @@ def test_unsave_user_item_archives_the_row(app, reddit_server, token_user, saved
     assert kept.archived is True
 
 
+def test_an_unsave_does_not_wait_for_the_reset(
+    app, reddit_server, token_user, saved_item
+):
+    """The person is waiting, and the row is archived only once this returns."""
+    low = {"x-ratelimit-remaining": "2.0", "x-ratelimit-reset": "480"}
+    reddit_server.on("POST /api/unsave", (200, low, {}))
+    assert unsave_user_item(token_user.id, "abc123") == {"status": "success"}
+    assert not reddit_server.waits
+
+
 def test_a_failed_unsave_leaves_the_row_alone(
     app, reddit_server, token_user, saved_item
 ):
