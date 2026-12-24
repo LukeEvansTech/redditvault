@@ -183,11 +183,13 @@ def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
     assert app.state.db.one("SELECT status FROM runs")["status"] == "failed"
 
 
-def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
+def test_403_fails_the_run_without_retrying(app, client, reddit_server, token_user):
     reddit_server.on(SAVED, (403, {}, {}))
     result = sync_user_items(token_user.id)
-    assert result["error"].startswith("Insufficient permissions")
+    assert result["error"] == "Reddit refused access (HTTP 403)"
     assert len(reddit_server.to(SAVED)) == 1
+    home = client.get("/api/v1/home").json()
+    assert home["reconnect_text"] == "Reddit may need reconnecting on the website."
     run = app.state.db.one("SELECT status FROM runs")
     assert run["status"] == "failed"
 

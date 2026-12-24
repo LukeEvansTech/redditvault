@@ -245,15 +245,15 @@ def _api(
                 429,
             )
         cfg.sleep(wait)
-    if method == "GET":  # a write has nothing after it to space out, and a person waiting
+    if (
+        method == "GET"
+    ):  # a write has nothing after it to space out, and a person waiting
         _pace(cfg, resp)
     if resp.status == 401:
         raise Unauthorized("Token expired", 401)
     if resp.status == 403:
-        raise RedditAPIError(
-            "Insufficient permissions. Please log out and log back in to re-authorize.",
-            403,
-        )
+        # the home page offers to reconnect when it reads the number
+        raise RedditAPIError("Reddit refused access (HTTP 403)", 403)
     if resp.status not in (200, 202):
         raise RedditAPIError(f"API error: {resp.status}", resp.status)
     return _json("Reddit request", resp) if resp.body else {}
