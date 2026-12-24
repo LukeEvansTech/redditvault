@@ -339,6 +339,14 @@ def unsave(
     _api(cfg, "POST", "/api/unsave", token, patience, form={"id": fullname})
 
 
+def save(
+    cfg: Settings, token: str, fullname: str, patience: Patience | None = None
+) -> None:
+    """Save a post or comment again by fullname. Like unsave it sets a state, so the repeat
+    after a 429 leaves the same one."""
+    _api(cfg, "POST", "/api/save", token, patience, form={"id": fullname})
+
+
 # Values that repeat another field as HTML, or repeat the tree the parent ids already hold.
 _DERIVED = {"body_html", "selftext_html", "replies"}
 MORE_BATCH = 100  # the most ids /api/morechildren takes

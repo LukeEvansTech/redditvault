@@ -81,6 +81,12 @@ CREATE INDEX IF NOT EXISTS ix_saved_items_created_utc ON saved_items (created_ut
 CREATE INDEX IF NOT EXISTS ix_saved_items_subreddit ON saved_items (subreddit);
 CREATE INDEX IF NOT EXISTS ix_saved_items_user_category ON saved_items (user_id, category);
 CREATE INDEX IF NOT EXISTS ix_saved_items_user_id ON saved_items (user_id);
+-- When each archived item was unsaved: the order of Recently unsaved. Its own table, because
+-- saved_items stays as the older image made it.
+CREATE TABLE IF NOT EXISTS unsaved (
+    reddit_id TEXT PRIMARY KEY,
+    at DATETIME NOT NULL
+);
 CREATE TABLE IF NOT EXISTS threads (
     thread_id TEXT PRIMARY KEY,
     copied DATETIME,
@@ -464,7 +470,39 @@ def archive_item(user_id: int, reddit_id: str) -> bool:
             (user_id, reddit_id),
         )
         archive.drop(c, reddit_id)
+        if cur.rowcount:
+            c.execute(
+                "INSERT OR REPLACE INTO unsaved (reddit_id, at) VALUES (?, ?)",
+                (reddit_id, _stamp(datetime.utcnow())),
+            )
         return cur.rowcount > 0
+
+
+def unarchive_item(user_id: int, reddit_id: str) -> bool:
+    """Take an item saved on Reddit again out of the archive. True when this call did."""
+    with get_db().tx() as c:
+        cur = c.execute(
+            "UPDATE saved_items SET archived = 0 WHERE user_id = ? AND reddit_id = ?"
+            " AND archived = 1",
+            (user_id, reddit_id),
+        )
+        c.execute("DELETE FROM unsaved WHERE reddit_id = ?", (reddit_id,))
+        return cur.rowcount > 0
+
+
+def unsaved_page(user_id: int, page: int, per_page: int) -> Page:
+    """The archived items, the latest unsaved first; one with no time recorded comes last."""
+    page = max(page, 1)
+    db, where = get_db(), "user_id = ? AND archived = 1"
+    total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", user_id)["n"]
+    rows = db.all(
+        f"SELECT saved_items.* FROM saved_items LEFT JOIN unsaved USING (reddit_id) WHERE {where}"
+        " ORDER BY at IS NULL, at DESC, id DESC LIMIT ? OFFSET ?",
+        user_id,
+        per_page,
+        (page - 1) * per_page,
+    )
+    return Page([_read(r) for r in rows], page, per_page, total)
 
 
 def _live(archived: bool) -> str:

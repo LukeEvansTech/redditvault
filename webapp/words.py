@@ -40,6 +40,11 @@ UNSAVE = "Unsave on Reddit"
 UNSAVE_ASK = "Remove this from your saved list on Reddit? It stays here, archived."
 UNSAVED = "Unsaved on Reddit. Kept here as archived."
 ALREADY_ARCHIVED = "This item is already unsaved and archived."
+SAVE_AGAIN = "Save again on Reddit"
+SAVED_AGAIN = "Saved on Reddit again."
+ALREADY_SAVED = "This item is already saved on Reddit."
+RECENTLY_UNSAVED = "Recently unsaved"
+NOTHING_UNSAVED = "Nothing unsaved yet. An item you unsave on Reddit is listed here."
 CHANGED = "This item changed since the page was loaded. Nothing was changed."
 
 COPY = "Saved copy"
@@ -135,6 +140,11 @@ def nothing_saved(archived: bool) -> str:
 def unsave_failed(error: str) -> str:
     """Unsave refused by Reddit, or by the stale check."""
     return f"Unsave failed: {error}"
+
+
+def save_failed(error: str) -> str:
+    """Saving again refused by Reddit."""
+    return f"Save failed: {error}"
 
 
 # The alert when a sync fails in a way it reports (Reddit refused, the token is gone); the

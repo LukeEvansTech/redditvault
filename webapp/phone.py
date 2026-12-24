@@ -102,6 +102,7 @@ def card(item: Any, full: bool = False) -> dict[str, Any]:
         "review_action": words.review_action(item),
         "unsave_action": None if archived else words.UNSAVE,
         "unsave_ask": None if archived else words.UNSAVE_ASK,
+        "save_action": words.SAVE_AGAIN if archived else None,
     }
     if full:
         out["text"] = threads.own_text(item)
@@ -243,6 +244,18 @@ def search(request: Request) -> dict[str, Any]:
     return out
 
 
+@router.get("/unsaved")
+def unsaved(request: Request) -> dict[str, Any]:
+    """Recently unsaved: the archived items, the latest unsaved first, each with the way back."""
+    user, page = _owner(), api.page_number(request)
+    found = store.unsaved_page(user.id, page, api.PER_PAGE)
+    out = api.paged([card(i) for i in found.items], page, found.total, api.PER_PAGE)
+    out["title"] = words.RECENTLY_UNSAVED
+    out["count_text"] = words.archived_text(found.total)
+    out["empty_text"] = None if found.total else words.NOTHING_UNSAVED
+    return out
+
+
 def _item(user: store.User, item_id: str) -> Any:
     item = store.get_item(user.id, item_id)
     if item is None:
@@ -269,11 +282,21 @@ def review(item_id: str, body: Seen) -> dict[str, Any]:
     return card(_item(user, item_id), full=True)
 
 
+@router.post("/items/{item_id}/save")
+def save_again(item_id: str, body: Seen) -> dict[str, Any]:
+    """Save an archived item on Reddit again: the way back from an unsave."""
+    return _saved(item_id, body, save=True)
+
+
 @router.post("/items/{item_id}/unsave")
 def unsave(item_id: str, body: Seen) -> dict[str, Any]:
     """Unsave on Reddit and archive here: the page form's write. ``seen`` is archived."""
+    return _saved(item_id, body, save=False)
+
+
+def _saved(item_id: str, body: Seen, save: bool) -> dict[str, Any]:
     user = _owner()
-    result = unsave_user_item(user.id, item_id, body.seen)
+    result = unsave_user_item(user.id, item_id, body.seen, save)
     if "error" in result:
         status = result["status"]
         if status == 404:
@@ -282,8 +305,10 @@ def unsave(item_id: str, body: Seen) -> dict[str, Any]:
             raise api.Problem(409, result["error"], current=result["current"])
         if status == 422:
             raise api.Problem(422, result["error"])
-        raise api.Problem(502, words.unsave_failed(result["error"]))
-    return {"message": words.UNSAVED, "item": card(_item(user, item_id), full=True)}
+        failed = words.save_failed if save else words.unsave_failed
+        raise api.Problem(502, failed(result["error"]))
+    message = words.SAVED_AGAIN if save else words.UNSAVED
+    return {"message": message, "item": card(_item(user, item_id), full=True)}
 
 
 @router.post("/sync", status_code=202)
