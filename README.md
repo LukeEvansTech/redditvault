@@ -48,7 +48,7 @@ docker run -d \
   -e REDDIT_CLIENT_SECRET=your_client_secret \
   -e REDDIT_REDIRECT_URI=http://localhost:5050/auth/callback \
   -e SECRET_KEY=$(openssl rand -hex 32) \
-  ghcr.io/lukeevantech/redditvault:latest
+  ghcr.io/lukeevanstech/redditvault:latest
 ```
 
 ### Run with Docker Compose
@@ -56,7 +56,7 @@ docker run -d \
 ```yaml
 services:
   redditvault:
-    image: ghcr.io/lukeevantech/redditvault:latest
+    image: ghcr.io/lukeevanstech/redditvault:latest
     ports:
       - "127.0.0.1:5050:5000"
     volumes:
