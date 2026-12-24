@@ -183,11 +183,13 @@ def test_401_after_a_refresh_fails_the_run(app, reddit_server, token_user):
     assert app.state.db.one("SELECT status FROM runs")["status"] == "failed"
 
 
-def test_403_fails_the_run_without_retrying(app, reddit_server, token_user):
+def test_403_fails_the_run_without_retrying(app, client, reddit_server, token_user):
     reddit_server.on(SAVED, (403, {}, {}))
     result = sync_user_items(token_user.id)
-    assert result["error"].startswith("Insufficient permissions")
+    assert result["error"] == "Reddit refused access (HTTP 403)"
     assert len(reddit_server.to(SAVED)) == 1
+    home = client.get("/api/v1/home").json()
+    assert home["reconnect_text"] == "Reddit may need reconnecting on the website."
     run = app.state.db.one("SELECT status FROM runs")
     assert run["status"] == "failed"
 
@@ -254,6 +256,16 @@ def test_unsave_user_item_archives_the_row(app, reddit_server, token_user, saved
     kept = store.get_item(token_user.id, "abc123")
     assert kept is not None  # the vault keeps what was removed from Reddit
     assert kept.archived is True
+
+
+def test_an_unsave_does_not_wait_for_the_reset(
+    app, reddit_server, token_user, saved_item
+):
+    """The person is waiting, and the row is archived only once this returns."""
+    low = {"x-ratelimit-remaining": "2.0", "x-ratelimit-reset": "480"}
+    reddit_server.on("POST /api/unsave", (200, low, {}))
+    assert unsave_user_item(token_user.id, "abc123") == {"status": "success"}
+    assert not reddit_server.waits
 
 
 def test_a_failed_unsave_leaves_the_row_alone(
