@@ -53,6 +53,15 @@ def test_callback_connects_the_account(client, reddit_server):
     assert "Connected u/luke." not in client.get("/").text  # a notice shows once
 
 
+def test_a_code_reddit_no_longer_takes_asks_to_try_again(client, reddit_server):
+    """Reddit answers it with a 200 that holds an error and no token."""
+    reddit_server.on("POST /api/v1/access_token", (200, {}, {"error": "invalid_grant"}))
+    resp = client.get(f"/auth/callback?state={_state(client)}&code=used")
+    assert (resp.status_code, resp.headers["location"]) == (302, "/")
+    assert "Failed to get access token. Please try again." in client.get("/").text
+    assert store.find_user() is None
+
+
 def test_reconnecting_as_another_account_is_refused(client, user, reddit_server):
     """The vault belongs to the first account: a second one must not be stored."""
     token = {

@@ -92,7 +92,11 @@ def _settings() -> reddit.Settings:
 def exchange_code_for_tokens(code: str) -> dict | None:
     """Exchange authorization code for access and refresh tokens."""
     try:
-        return reddit.exchange_code(_settings(), code)
+        tokens = reddit.exchange_code(_settings(), code)
+        # Reddit answers 200 with only an "error" for a code that is used or out of date
+        if "access_token" in tokens:
+            return tokens
+        log.error("Token exchange failed: no token in the answer")
     except reddit.RedditAPIError as e:
         log.error("Token exchange failed: %s", e.status or "no answer")
     return None
