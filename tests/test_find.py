@@ -105,6 +105,35 @@ def test_a_link_post_is_found_by_the_address_it_shows(client, items, user):
     assert client.get("/api/v1/search?q=example.org").json()["total"] == 1
 
 
+@pytest.mark.parametrize(
+    "q,total",
+    [
+        ("AT&T", 1),
+        ("a<b", 1),
+        ("b>c", 1),
+        ("page?x=1&y=2", 1),
+        ("&lt;", 1),  # typed as that by its author, so it is shown as that
+        ("amp;", 0),
+        ("Self-Hosting & Homelab", 62),
+    ],
+)
+def test_an_escaped_sign_is_found_as_it_is_shown(client, items, user, q, total):
+    store.insert_item(
+        user_id=user.id,
+        reddit_id="signs",
+        reddit_fullname="t3_signs",
+        item_type="post",
+        subreddit="examplelinks",
+        permalink="https://reddit.com/r/examplelinks/comments/signs/sample/",
+        created_utc=datetime(2025, 1, 4),
+        title="AT&amp;T on a&lt;b and b&gt;c",
+        selftext="Write &amp;lt; for it",
+        url="https://pages.example.org/page?x=1&amp;y=2",
+        category="Self-Hosting & Homelab",
+    )
+    assert client.get("/api/v1/search", params={"q": q}).json()["total"] == total
+
+
 def test_the_links_keep_the_search(client, items):
     page = client.get("/?q=filler&subreddit=examplehomelab").text
     assert 'data-live="results"' in page and 'value="examplehomelab"' in page

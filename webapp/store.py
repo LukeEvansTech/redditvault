@@ -139,9 +139,12 @@ _ITEM_FIELDS = (
 ).split()
 # fieldkit's rule: every word typed is somewhere in these, ignoring case and accents.
 # A link post shows its address as its text; any other item's address is only its place on Reddit.
+# Reddit's own words are stored with &, < and > escaped, and searched as they are shown.
+_SHOWN = "replace(replace(replace({}, '&lt;', '<'), '&gt;', '>'), '&amp;', '&')".format
 _SEARCH = (
-    "found(?, title, post_title, body, selftext, 'r/' || subreddit, 'u/' || author, category, notes, "
-    "CASE WHEN item_type = 'post' AND is_self IS NOT 1 THEN url END)"
+    f"found(?, {_SHOWN('title')}, {_SHOWN('post_title')}, {_SHOWN('body')}, {_SHOWN('selftext')}, "
+    "'r/' || subreddit, 'u/' || author, category, notes, "
+    f"CASE WHEN item_type = 'post' AND is_self IS NOT 1 THEN {_SHOWN('url')} END)"
 )
 
 
