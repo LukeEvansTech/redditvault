@@ -27,8 +27,8 @@ ENV APP_VERSION=${VERSION}
 
 EXPOSE 5000
 
-# Run as non-root (least-privilege).
-RUN chown -R 1000:1000 /app
+# Run as non-root (least-privilege). A new named volume takes its owner from the folder here.
+RUN mkdir -p /data && chown -R 1000:1000 /app /data
 USER 1000:1000
 # Health check via TCP socket on the listening port — no extra deps,
 # works for any asgi listener.
