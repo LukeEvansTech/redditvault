@@ -32,7 +32,8 @@
       },
       "review_action": "Mark reviewed",
       "unsave_action": "Unsave on Reddit",
-      "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."
+      "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived.",
+      "save_action": null
     },
     {
       "id": "ex3",
@@ -66,7 +67,8 @@
       },
       "review_action": "Mark reviewed",
       "unsave_action": "Unsave on Reddit",
-      "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived."
+      "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived.",
+      "save_action": null
     }
   ],
   "page": 1,

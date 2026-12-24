@@ -234,24 +234,26 @@ class RedditSyncService:
             store.postpone_thread(thread_id)
             raise stopped
 
-    def unsave_item(self, fullname: str) -> bool:
+    def unsave_item(self, fullname: str, save: bool = False) -> bool:
         """
-        Unsave an item on Reddit.
+        Unsave an item on Reddit, or save it again.
 
         Args:
             fullname: Reddit fullname (e.g., t3_abc123 or t1_xyz789)
+            save: Save it again instead
 
         Returns:
             True if successful
         """
         # Its own patience: one item's rate-limit waits must not use up the next item's.
         patience = reddit.Patience(self.cfg)
+        call = reddit.save if save else reddit.unsave
         try:
-            reddit.unsave(self.cfg, self._token, fullname, patience)
+            call(self.cfg, self._token, fullname, patience)
         except reddit.Unauthorized:
             if not self._refresh():
                 raise
-            reddit.unsave(self.cfg, self._token, fullname, patience)
+            call(self.cfg, self._token, fullname, patience)
         return True
 
 
@@ -412,9 +414,12 @@ def _run_sync(
         store.update_user(user.id, sync_in_progress=False)
 
 
-def unsave_user_item(user_id: int, item_id: str, seen: bool = False) -> dict:
+def unsave_user_item(
+    user_id: int, item_id: str, seen: bool = False, save: bool = False
+) -> dict:
     """
-    Unsave an item for a user on Reddit and mark the local row archived.
+    Unsave an item for a user on Reddit and mark the local row archived. With ``save``, the
+    way back: save an archived item on Reddit again and take it out of the archive.
 
     Args:
         user_id: The user's database ID
@@ -438,8 +443,9 @@ def unsave_user_item(user_id: int, item_id: str, seen: bool = False) -> dict:
     archived = bool(item.archived)
     if archived != seen:
         return {"error": words.CHANGED, "status": 409, "current": archived}
-    if archived:
-        return {"error": words.ALREADY_ARCHIVED, "status": 422}
+    if archived != save:
+        already = words.ALREADY_ARCHIVED if archived else words.ALREADY_SAVED
+        return {"error": already, "status": 422}
 
     try:
         # Check if token needs refresh
@@ -448,11 +454,14 @@ def unsave_user_item(user_id: int, item_id: str, seen: bool = False) -> dict:
 
         # Unsave on Reddit
         sync_service = RedditSyncService(user, runtime.config)
-        sync_service.unsave_item(item.reddit_fullname)
+        sync_service.unsave_item(item.reddit_fullname, save)
 
         # Keep the row: the vault holds what was removed from Reddit. Two unsaves at once both
-        # reach Reddit (unsaving twice is harmless); only one archives.
-        store.archive_item(user_id, item_id)
+        # reach Reddit (unsaving twice is harmless); only one archives. The same for a save.
+        if save:
+            store.unarchive_item(user_id, item_id)
+        else:
+            store.archive_item(user_id, item_id)
 
         return {"status": "success"}
 
@@ -463,4 +472,5 @@ def unsave_user_item(user_id: int, item_id: str, seen: bool = False) -> dict:
         log.error(
             "Unsave error for user %s, item %s: %s", user_id, item_id, type(e).__name__
         )
-        return {"error": "Unsave failed unexpectedly", "status": 502}
+        what = "Save" if save else "Unsave"
+        return {"error": f"{what} failed unexpectedly", "status": 502}

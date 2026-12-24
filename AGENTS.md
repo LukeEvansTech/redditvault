@@ -75,8 +75,11 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   refused, the token is gone) sends "Problem: the sync failed" with the run's own error. Both
   go before the run is finished, so a ledger write that fails cannot silence them. The cluster
   reads `redditvault_last_success_timestamp_seconds` from `/metrics` as the net under them.
-- **Unsave changes the person's Reddit account.** It is asked first, in the server's words,
-  and a row is marked archived only after Reddit accepted the unsave.
+- **Unsave changes the person's Reddit account.** The page asks first, in the server's words;
+  the phone's swipe does not, so there is a way back: `/api/v1/unsaved` lists what was unsaved,
+  the latest first (the times are in the `unsaved` table, as `saved_items` must not change),
+  and `/api/v1/items/<id>/save` saves one on Reddit again. A row is marked archived only after
+  Reddit accepted the unsave, and taken out of the archive only after it accepted the save.
 - **Secrets never reach a log, a page, a return value or the repository**: the Reddit client
   secret, the stored tokens and `SECRET_KEY`.
 - **The phone shows what the server says.** Every word is in `webapp/words.py`, and

@@ -271,6 +271,39 @@ def test_unsave(client, vault, reddit_server):
     assert len(reddit_server.to("POST /api/unsave")) == 1
 
 
+def test_recently_unsaved_and_the_way_back(client, vault, reddit_server):
+    def listed():
+        return [i["id"] for i in client.get("/api/v1/unsaved").json()["items"]]
+
+    assert listed() == ["ex4"]  # archived before the time was kept: last
+    for item in ("ex1", "ex3"):
+        r = client.post(f"/api/v1/items/{item}/unsave", json={"seen": False})
+        assert r.status_code == 200
+    r = client.get("/api/v1/unsaved")
+    assert listed() == ["ex3", "ex1", "ex4"]  # the latest first
+    _same("recently-unsaved", r.json())
+    # an item still saved has no way back to offer, and Reddit is not asked
+    r = client.post("/api/v1/items/ex2/save", json={"seen": False})
+    assert (r.status_code, r.json()) == (
+        422,
+        {"error": "This item is already saved on Reddit."},
+    )
+    r = client.post("/api/v1/items/ex1/save", json={"seen": True})
+    assert r.status_code == 200
+    _same("saved-again", r.json())
+    assert [q["body"] for q in reddit_server.to("POST /api/save")] == ["id=t3_ex1"]
+    assert store.get_item(vault.id, "ex1").archived is False
+    assert listed() == ["ex3", "ex4"]
+
+
+def test_save_again_refused_by_reddit_keeps_it_archived(client, vault, reddit_server):
+    client.post("/api/v1/items/ex1/unsave", json={"seen": False})
+    reddit_server.on("POST /api/save", (403, {}, {"message": "Forbidden"}))
+    r = client.post("/api/v1/items/ex1/save", json={"seen": True})
+    assert r.status_code == 502 and r.json()["error"].startswith("Save failed: ")
+    assert store.get_item(vault.id, "ex1").archived is True
+
+
 def test_unsave_refused_by_reddit_keeps_the_row(client, vault, reddit_server):
     reddit_server.on("POST /api/unsave", (403, {}, {"message": "Forbidden"}))
     r = client.post("/api/v1/items/ex1/unsave", json={"seen": False})
@@ -291,7 +324,13 @@ def test_sync_now(app, client, vault, reddit_server):
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/v1/items/ex1/review", "/api/v1/items/ex1/unsave", "/api/v1/sync"]
+    "path",
+    [
+        "/api/v1/items/ex1/review",
+        "/api/v1/items/ex1/unsave",
+        "/api/v1/items/ex1/save",
+        "/api/v1/sync",
+    ],
 )
 @pytest.mark.parametrize(
     "headers", [{"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}]

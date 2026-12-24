@@ -31,6 +31,7 @@
   "review_action": "Mark unreviewed",
   "unsave_action": "Unsave on Reddit",
   "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived.",
+  "save_action": null,
   "text": "Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. Rack notes. \n\nFor me it is\n\n\\- **Patch panel** for the runs\n\n\\- Shelf for the switch & router\n\n> Label both ends.\n\n1. Measure the [rails](https://example.org/rails).\n2. Fit the cage nuts:\n\n---\n\n    depth: 600\n    units: <12>\n",
   "synced_at": "2026-01-05T06:00:00Z"
 }

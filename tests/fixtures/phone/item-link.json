@@ -31,6 +31,7 @@
   "review_action": "Mark reviewed",
   "unsave_action": "Unsave on Reddit",
   "unsave_ask": "Remove this from your saved list on Reddit? It stays here, archived.",
+  "save_action": null,
   "text": "https://example.org/sample-page",
   "synced_at": "2026-01-05T06:00:00Z"
 }
