@@ -215,6 +215,44 @@ def test_a_video_with_no_manifest_is_kept_from_its_own_address(sync, web, manife
     assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
 
 
+@pytest.mark.parametrize("over", [0, 1])
+def test_a_manifest_is_read_up_to_its_size_limit(sync, web, over):
+    fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
+    listed = PARTS.encode().ljust(media.MAX_MANIFEST + over)
+    web.files = {
+        MANIFEST: ("application/dash+xml", listed),
+        "https://v.redd.it/vid1/DASH_720.mp4": ("video/mp4", clip("video")),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": ("video/mp4", clip("audio")),
+        fallback: ("video/mp4", b"MP4!"),
+    }
+    assert sync(post=VIDEO)[0] == "success"
+    assert held() == ["vid1.mp4"]
+    whole = (media.folder() / "vid1.mp4").read_bytes()
+    assert (whole == b"MP4!") == bool(over)
+
+
+def test_each_entry_of_a_manifest_is_read_on_its_own(sync, web):
+    empty = '<Representation bandwidth="999">'  # names no file, so it is not a part
+    second = '<Representation id="2"'
+    listed = PARTS.replace(second, empty + second)
+    listed = listed.replace("</MPD>", empty * 7000 + "</MPD>")
+    assert len(listed) < media.MAX_MANIFEST
+    web.files = {
+        MANIFEST: ("application/dash+xml", listed.encode()),
+        "https://v.redd.it/vid1/DASH_720.mp4": ("video/mp4", clip("video")),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": ("video/mp4", clip("audio")),
+    }
+    started = time.monotonic()
+    assert sync(post=VIDEO)[0] == "success"
+    assert time.monotonic() - started < 10  # a fraction of a second, on any machine
+    assert held() == ["vid1.mp4"]
+    assert web.asked == [
+        MANIFEST,
+        "https://v.redd.it/vid1/DASH_720.mp4",
+        "https://v.redd.it/vid1/AUDIO_128.mp4",
+    ]
+
+
 @pytest.mark.parametrize("start", ["https://media.example/", "//media.example/"])
 @pytest.mark.parametrize("part", ["DASH_720.mp4", "AUDIO_128.mp4"])
 def test_a_videos_parts_come_only_from_reddits_file_servers(sync, web, start, part):
