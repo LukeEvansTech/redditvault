@@ -78,7 +78,8 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
 - **Unsave changes the person's Reddit account.** The page asks first, in the server's words;
   the phone's swipe does not, so there is a way back: `/api/v1/unsaved` lists what was unsaved,
   the latest first (the times are in the `unsaved` table, as `saved_items` must not change),
-  and `/api/v1/items/<id>/save` saves one on Reddit again. A row is marked archived only after
+  and `/api/v1/items/<id>/save` saves one on Reddit again, as the "Save again on Reddit" button
+  on an archived row of the page does. A row is marked archived only after
   Reddit accepted the unsave, and taken out of the archive only after it accepted the save.
 - **Secrets never reach a log, a page, a return value or the repository**: the Reddit client
   secret, the stored tokens and `SECRET_KEY`.
