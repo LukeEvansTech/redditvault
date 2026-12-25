@@ -11,6 +11,7 @@ from email.message import Message
 from fractions import Fraction
 from types import SimpleNamespace
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 import av
 import pytest
@@ -40,10 +41,10 @@ def inside(name, kind="image/png", **sizes):
     return {name: {"status": "valid", "e": "Image", "m": kind, "s": sizes}}
 
 
-def clip(kind):
+def clip(kind, container="mp4"):
     """A second of picture, or of sound, in an MP4 of its own, as Reddit keeps them."""
     held = io.BytesIO()
-    with av.open(held, "w", format="mp4") as out:
+    with av.open(held, "w", format=container) as out:
         if kind == "video":
             stream = out.add_stream("mpeg4", rate=10)
             stream.width, stream.height, stream.pix_fmt = 32, 32, "yuv420p"
@@ -145,6 +146,9 @@ def test_every_kind_of_picture_and_video_is_found():
         {"media": {"reddit_video": {"fallback_url": 5}}},
         {"gallery_data": {"items": [{}]}},
         {"url": "https://["},
+        {"url": "https://i.redd.it/pic\n1.png"},
+        {"url": "https://i.redd.it/pic1.png?a b"},
+        {"url": "https://i.redd.it/pic1.png?a\x7fb"},
         {"media_metadata": {"a": {"s": {"u": "https://["}}}},
         {"media_metadata": {"a": {"s": {"u": 5}}}},
         {
@@ -209,6 +213,63 @@ def test_a_video_with_no_manifest_is_kept_from_its_own_address(sync, web, manife
     web.files = {MANIFEST: manifest, fallback: ("video/mp4", b"MP4!")}
     assert sync(post=VIDEO)[0] == "success"
     assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
+
+
+@pytest.mark.parametrize("start", ["https://media.example/", "//media.example/"])
+@pytest.mark.parametrize("part", ["DASH_720.mp4", "AUDIO_128.mp4"])
+def test_a_videos_parts_come_only_from_reddits_file_servers(sync, web, start, part):
+    fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
+    listed = PARTS.replace(part, start + part)
+    web.files = {
+        MANIFEST: ("application/dash+xml", listed.encode()),
+        "https://v.redd.it/vid1/DASH_720.mp4": ("video/mp4", clip("video")),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": ("video/mp4", clip("audio")),
+        f"https://media.example/{part}": ("video/mp4", clip("video")),
+        fallback: ("video/mp4", b"MP4!"),
+    }
+    sync(post=VIDEO)
+    assert {urlsplit(url).hostname for url in web.asked} == {"v.redd.it"}
+    if part == "DASH_720.mp4":  # the picture: the video's own address is next
+        assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
+    else:  # the sound: asked for again, as when it is refused
+        assert held() == [] and store.waiting_media() == 1
+
+
+def test_a_part_that_is_not_an_mp4_is_not_joined(sync, web):
+    fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
+    web.files = {
+        MANIFEST: ("application/dash+xml", PARTS.encode()),
+        "https://v.redd.it/vid1/DASH_720.mp4": (
+            "video/mp4",
+            clip("video", "matroska"),
+        ),
+        "https://v.redd.it/vid1/AUDIO_128.mp4": ("video/mp4", clip("audio")),
+        fallback: ("video/mp4", b"MP4!"),
+    }
+    assert sync(post=VIDEO)[0] == "success"
+    assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
+
+
+@pytest.mark.parametrize("tail", ["?.mpd", "#.mpd", "?/DASHPlaylist.mpd"])
+def test_only_a_videos_own_manifest_is_read_as_one(sync, web, tail):
+    address = PICTURE["url"] + tail
+    web.files = {address: ("image/png", b"PNG!")}
+    assert sync(post={**PICTURE, "url": address})[0] == "success"
+    assert held() == ["pic1.png"]
+
+
+def test_each_address_is_checked_before_it_is_asked(app, web):
+    good = PICTURE["url"]
+    others = [
+        "https://media.example/pic1.png",
+        "https://media.example/DASHPlaylist.mpd",
+        "https://[",
+        "",
+    ]
+    web.files = {url: ("image/png", b"PNG!") for url in [*others, good]}
+    assert not media.full()  # which makes the folder
+    assert media.fetch("pic1", [*others, good]) == "pic1.png"
+    assert web.asked == [good]
 
 
 @pytest.mark.parametrize("why", ["half a manifest", "a full disk"])

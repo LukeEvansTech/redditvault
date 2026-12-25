@@ -34,6 +34,7 @@ _ID = re.compile(
 _PART = re.compile(
     r'<Representation\b[^>]*\bbandwidth="(\d+)".*?<BaseURL>([^<]+)</BaseURL>', re.S
 )
+_NOT_IN_AN_ADDRESS = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
 
 
 class _Useless(Exception):
@@ -60,10 +61,21 @@ def _manifest(video_id: str) -> str:
 
 
 def _reddits(url: str) -> bool:
+    """Whether this is a whole address on Reddit's file servers."""
+    if _NOT_IN_AN_ADDRESS.search(url):
+        return False
     try:
         return (urlsplit(url).hostname or "").endswith(".redd.it")
     except ValueError:
         return False
+
+
+def _is_manifest(url: str) -> bool:
+    """Whether this is the address of a video's manifest, as ``_manifest`` makes it."""
+    if not _reddits(url):
+        return False
+    at = urlsplit(url)
+    return at.hostname == "v.redd.it" and at.path.endswith("/DASHPlaylist.mpd")
 
 
 def of(entry: dict) -> dict[str, list[str]]:
@@ -110,6 +122,8 @@ def in_copy(copy: dict) -> dict[str, list[str]]:
 
 def _save(url: str, path: Path) -> str:
     """Fetch one file to ``path``; its ending, from what the server says it is."""
+    if not _reddits(url):
+        raise _Useless
     try:
         with net.open_public(url) as answer:
             ending = _ENDINGS.get(answer.headers.get_content_type())
@@ -146,8 +160,8 @@ def _parts(manifest: str) -> tuple[str, str | None]:
 
 def join(parts: list[Path], path: Path) -> None:
     """One MP4 of a video's picture and sound, neither re-encoded, that plays while it loads."""
-    # Its kind is named, because the file it is written to is called .part.
-    files = [av.open(str(p)) for p in parts]
+    # The kind is named each time, because the files are called .part; Reddit's parts are MP4 too.
+    files = [av.open(str(p), format="mp4") for p in parts]
     try:
         with av.open(
             str(path), "w", format="mp4", options={"movflags": "faststart"}
@@ -172,6 +186,8 @@ def join(parts: list[Path], path: Path) -> None:
 
 
 def _video(manifest: str, path: Path, last: bool) -> str:
+    if not _reddits(manifest):
+        raise _Useless
     try:
         text = net.get_public(manifest).decode(errors="replace")
     except HTTPError as e:
@@ -214,7 +230,7 @@ def fetch(media_id: str, addresses: list[str], last: bool = False) -> str:
     try:
         for url in addresses:
             try:
-                if url.endswith(".mpd"):
+                if _is_manifest(url):
                     ending = _video(url, path, last)
                 else:
                     ending = _save(url, path)
