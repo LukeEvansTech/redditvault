@@ -17,6 +17,7 @@
 <div class="stack" id="results">
 {{ fkp.filter_links(path, request.query_params, "archived", [("1", words.ARCHIVED["1"])],
   "1" if show_archived else "", words.ARCHIVED["0"], label=words.FILTER_LABELS.archived) }}
+<p><a href="/unsaved">{{ words.RECENTLY_UNSAVED }}</a></p>
 
 <section class="panel" aria-labelledby="cats">
   {{ fkp.panel_head("Categories", id="cats") }}

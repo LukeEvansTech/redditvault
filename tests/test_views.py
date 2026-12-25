@@ -227,6 +227,25 @@ def test_an_archived_row_can_be_saved_on_reddit_again(
     assert "Saved on Reddit again." in client.get("/").text
 
 
+def test_recently_unsaved_lists_the_latest_first_and_empties_on_save(
+    client, user, reddit_server
+):
+    assert "Nothing unsaved yet." in client.get("/unsaved").text
+    assert 'href="/unsaved"' in client.get("/").text
+    for rid in ("u1", "u2"):
+        store.insert_item(**_fields(user, rid))
+    client.post("/item/u1/unsave", data={"next": "/"})
+    client.post("/item/u2/unsave", data={"next": "/"})
+    listed = client.get("/unsaved").text
+    assert listed.index("Title u2") < listed.index(
+        "Title u1"
+    )  # the latest unsaved first
+    assert 'name="next" value="/unsaved"' in listed  # a press comes back here
+    client.post("/item/u2/save", data={"next": "/unsaved"})
+    after = client.get("/unsaved").text
+    assert "Title u1" in after and "Title u2" not in after
+
+
 def test_save_again_refused_by_reddit_keeps_the_row_archived(
     client, user, saved_item, reddit_server
 ):
