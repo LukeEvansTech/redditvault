@@ -26,14 +26,15 @@ KINDS = {
 }
 _ENDINGS = {kind: ending for ending, kind in KINDS.items()}
 MAX_BYTES = 500_000_000  # one file
+MAX_MANIFEST = 256 * 1024  # a video's list of its parts
 # Left free: the database is on the same disk, and joining a video holds it twice over.
 ROOM = 3 * MAX_BYTES
 _ID = re.compile(
     r"[\w-]{1,80}", re.A
 )  # it names the file; "giphy|…" and emotes are not kept
-_PART = re.compile(
-    r'<Representation\b[^>]*\bbandwidth="(\d+)".*?<BaseURL>([^<]+)</BaseURL>', re.S
-)
+_ENTRY = re.compile(r"<Representation\b")
+_RATE = re.compile(r'\bbandwidth="(\d+)"')
+_FILE = re.compile(r"<BaseURL>([^<]+)</BaseURL>")
 _NOT_IN_AN_ADDRESS = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
 
 
@@ -148,9 +149,17 @@ def _save(url: str, path: Path) -> str:
     return ending
 
 
+def _listed(manifest: str) -> Iterator[tuple[int, str]]:
+    """The rate and the file of each entry of a video's manifest that gives both."""
+    for entry in _ENTRY.split(manifest)[1:]:
+        tag, _, rest = entry.partition(">")
+        if (rate := _RATE.search(tag)) and (file := _FILE.search(rest)):
+            yield int(rate[1]), unescape(file[1])
+
+
 def _parts(manifest: str) -> tuple[str, str | None]:
     """The best picture and the best sound a video's manifest lists: Reddit keeps them apart."""
-    listed = sorted((int(rate), unescape(u)) for rate, u in _PART.findall(manifest))
+    listed = sorted(_listed(manifest))
     sound = [u for _, u in listed if "audio" in u.lower()]
     picture = [u for _, u in listed if "audio" not in u.lower()]
     if not picture:
@@ -189,11 +198,14 @@ def _video(manifest: str, path: Path, last: bool) -> str:
     if not _reddits(manifest):
         raise _Useless
     try:
-        text = net.get_public(manifest).decode(errors="replace")
+        body = net.get_public(manifest, limit=MAX_MANIFEST + 1)
     except HTTPError as e:
         if e.code in (403, 404, 410):
             raise _Useless(403 if e.code == 403 else 404) from None
         raise
+    if len(body) > MAX_MANIFEST:
+        raise _Useless
+    text = body.decode(errors="replace")
     if "</MPD>" not in text:  # the sound is listed last, so half a list would lose it
         raise OSError("cut short")
     parts = []
