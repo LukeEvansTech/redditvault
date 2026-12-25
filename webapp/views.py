@@ -131,6 +131,19 @@ def index(
     )
 
 
+@router.get("/unsaved", response_class=HTMLResponse)
+def unsaved(request: Request, page: int = 1):
+    """Recently unsaved: the archived items, the latest unsaved first, each with the way back."""
+    user = store.find_user()
+    if user is None:
+        return RedirectResponse("/", status_code=302)
+    found = store.unsaved_page(user.id, page, PER_PAGE)
+    pg = pages.pager(page, PER_PAGE, found.total)
+    if pg.page != found.page:  # the last item of a page was just saved again
+        found = store.unsaved_page(user.id, pg.page, PER_PAGE)
+    return render(request, "unsaved.html", "saved", items=found.items, pg=pg)
+
+
 @router.get("/category/{name}", response_class=HTMLResponse)
 def category(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     request: Request,
