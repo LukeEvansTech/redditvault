@@ -213,6 +213,31 @@ def test_unsave_failure_keeps_the_row_unarchived(
     assert "Unsave failed" in client.get("/").text
 
 
+def test_an_archived_row_can_be_saved_on_reddit_again(
+    client, user, saved_item, reddit_server
+):
+    rid = saved_item.reddit_id
+    assert "Save again on Reddit" not in client.get("/").text  # only an archived row
+    client.post(f"/item/{rid}/unsave", data={"next": "/"})
+    assert f'action="/item/{rid}/save"' in client.get("/?archived=1").text
+    resp = client.post(f"/item/{rid}/save", data={"next": "/?archived=1"})
+    assert resp.status_code == 303
+    assert len(reddit_server.to("POST /api/save")) == 1
+    assert store.get_item(user.id, rid).archived is False
+    assert "Saved on Reddit again." in client.get("/").text
+
+
+def test_save_again_refused_by_reddit_keeps_the_row_archived(
+    client, user, saved_item, reddit_server
+):
+    rid = saved_item.reddit_id
+    client.post(f"/item/{rid}/unsave", data={"next": "/"})
+    reddit_server.on("POST /api/save", (500, {}, {"message": "Server error"}))
+    client.post(f"/item/{rid}/save", data={"next": "/?archived=1"})
+    assert store.get_item(user.id, rid).archived is True
+    assert "Save failed" in client.get("/?archived=1").text
+
+
 def _fields(user, reddit_id, subreddit="homelab"):
     return {
         "user_id": user.id,
@@ -242,6 +267,7 @@ def test_unsave_from_another_origin_is_refused(client, user, saved_item):
         ("/runs/now", "post"),
         ("/item/abc123/review", "post"),
         ("/item/abc123/unsave", "post"),
+        ("/item/abc123/save", "post"),
     ],
 )
 def test_every_browser_mutation_checks_the_origin(

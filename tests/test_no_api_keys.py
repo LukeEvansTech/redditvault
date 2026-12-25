@@ -56,7 +56,13 @@ def test_a_key_header_changes_nothing_on_kept_routes(client, user, saved_item, h
 
 @pytest.mark.parametrize(
     "path",
-    ["/runs/now", "/item/abc123/review", "/item/abc123/unsave", "/open/reddit"],
+    [
+        "/runs/now",
+        "/item/abc123/review",
+        "/item/abc123/unsave",
+        "/item/abc123/save",
+        "/open/reddit",
+    ],
 )
 @pytest.mark.parametrize(
     "headers",
@@ -82,6 +88,7 @@ def test_the_post_routes_tested_are_all_the_post_routes(app):
         "/runs/now",
         "/item/{item_id}/review",
         "/item/{item_id}/unsave",
+        "/item/{item_id}/save",
         "/open/reddit",
     }
 

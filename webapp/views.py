@@ -294,3 +294,18 @@ def unsave(
     else:
         flash(request, words.UNSAVED, "ok")
     return RedirectResponse(back(next), status_code=303)
+
+
+@router.post("/item/{item_id}/save")
+def save_again(
+    request: Request,
+    item_id: str,
+    next: str = Form("/"),  # pylint: disable=redefined-builtin
+):
+    """Save an archived item on Reddit again; it leaves the archive."""
+    result = unsave_user_item(_owner().id, item_id, seen=True, save=True)
+    if "error" in result:
+        flash(request, words.save_failed(result["error"]), "error")
+    else:
+        flash(request, words.SAVED_AGAIN, "ok")
+    return RedirectResponse(back(next), status_code=303)

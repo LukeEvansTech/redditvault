@@ -22,6 +22,12 @@
       <input type="hidden" name="seen" value="{{ 1 if item.reviewed else 0 }}">
       {{ fkp.button(words.review_action(item)) }}
     </form>
+    {% if item.archived %}
+    <form class="inline" method="post" action="/item/{{ item.reddit_id }}/save">
+      <input type="hidden" name="next" value="{{ here }}">
+      {{ fkp.button(words.SAVE_AGAIN) }}
+    </form>
+    {% endif %}
   </div>
   {% if not item.archived %}
   {% call fkp.fold("Unsave") %}
