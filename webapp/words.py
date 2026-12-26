@@ -72,6 +72,7 @@ CONNECT = (
 CONNECT_TITLE = "Connect Reddit"
 CONNECT_FIRST = "Connect Reddit on the website first."
 LAST_SYNC = "synced"
+LAST_SUCCESS = "Last successful sync"
 RECONNECT = "Reddit may need reconnecting on the website."
 RECONNECT_LINK = "Reconnect Reddit"
 REDDIT_LINKS = "Reddit links"  # the setting page's own title
@@ -227,8 +228,12 @@ def excerpt(item) -> str | None:
     return _plain(own) or None
 
 
-def sync_tone(synced) -> str:
-    """The dot beside the last sync: ok once a sync has finished."""
+def sync_tone(synced, failed, syncing) -> str:
+    """A past success is history while the current sync is running or failed."""
+    if syncing:
+        return "warn"
+    if failed:
+        return "plain"
     return "ok" if synced else "warn"
 
 

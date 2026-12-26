@@ -54,13 +54,15 @@ def render(request: Request, template: str, nav: str, **ctx):
     user = store.find_user()
     # A Reddit address on a page opens in the client the app is set to, read once a page.
     chosen = reddit_links.client(runtime.db)
+    syncing = sync_running()
     context = {
         "reddit_link": lambda url: reddit_links.link(
             runtime.db, runtime.common, url, chosen
         ),
         "nav": nav,
         "user": user,
-        "syncing": sync_running(),
+        "syncing": syncing,
+        "last_failure": last_failure() if user and not syncing else None,
         "copied": store.copied_threads(),
         "notices": notices(request),
         "version": runtime.common.version,
@@ -107,7 +109,6 @@ def index(
         request,
         "index.html",
         "saved",
-        last_failure=last_failure(),
         to_copy=len(store.due_threads(user.id)),
         to_fetch=store.waiting_media(),
         categories=[  # linked chips for the shared macro

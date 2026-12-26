@@ -121,7 +121,7 @@ def home() -> dict[str, Any]:
         if user
         else {"items": 0, "unreviewed": 0, "archived": 0}
     )
-    failed = last_failure() if user else None
+    failed = last_failure() if user and not syncing else None
     synced = user.last_sync_at if user else None
     return {
         "account": (
@@ -135,8 +135,8 @@ def home() -> dict[str, Any]:
         "sync_action": words.SYNC_NOW if user and not syncing else None,
         "last_sync_at": _iso(synced),
         "last_sync_label": words.NEVER if user and not synced else None,
-        "last_sync_tone": words.sync_tone(synced) if user else None,
-        "labels": {"last_sync": words.LAST_SYNC},
+        "last_sync_tone": words.sync_tone(synced, failed, syncing) if user else None,
+        "labels": {"last_sync": words.LAST_SUCCESS if failed else words.LAST_SYNC},
         "last_failure_text": words.failure(failed["error"]) if failed else None,
         "reconnect_text": words.RECONNECT if failed and failed["reconnect"] else None,
         "items": counts["items"],
