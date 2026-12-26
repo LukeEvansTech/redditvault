@@ -138,6 +138,38 @@ def test_answers_match_fixtures(client, vault, name, path):
     _same(name, r.json())
 
 
+def test_first_sync_replaces_idle_instructions_on_the_page_and_phone(
+    client, user, monkeypatch
+):
+    idle = client.get("/").text
+    assert "Use Sync now" in idle and "No categories yet. Sync" in idle
+    assert "Use Sync now" in client.get("/api/v1/items").json()["empty_text"]
+    assert (
+        "No categories yet. Sync"
+        in client.get("/api/v1/filters").json()["no_categories_text"]
+    )
+    for module in ("webapp.views", "webapp.phone"):
+        monkeypatch.setattr(f"{module}.sync_running", lambda: True)
+    page = client.get("/").text
+    assert "Syncing now" in page and "Refresh now" in page
+    assert "Sync now" not in page and "No categories yet. Sync" not in page
+    home = client.get("/api/v1/home").json()
+    assert (
+        home["items"] == 0 and home["last_sync_at"] is None and not home["sync_action"]
+    )
+    items = client.get("/api/v1/items").json()
+    filters = client.get("/api/v1/filters").json()
+    assert items["empty_text"] == "Fetching your saved items from Reddit."
+    assert (
+        filters["no_categories_text"]
+        == "Categories will appear as your saved items arrive."
+    )
+    assert items["empty_text"] in page and filters["no_categories_text"] in page
+    _same("home-first-sync", home)
+    _same("items-first-sync", items)
+    _same("filters-first-sync", filters)
+
+
 def test_home_sync_replaces_a_previous_failure(client, vault, monkeypatch):
     for module in ("webapp.views", "webapp.phone"):
         monkeypatch.setattr(f"{module}.sync_running", lambda: True)
@@ -402,7 +434,9 @@ def test_a_preview_has_no_markdown(vault, markdown, shown):
 def test_empty_search_offers_archived_without_losing_the_terms(client, vault):
     for path in ("/", "/search", "/category/Self-Hosting%20%26%20Homelab"):
         page = client.get(f"{path}?q=nowhere").text
-        assert 'q=nowhere&amp;archived=1">Show archived</a>' in page
+        # The filter bar already includes a general link; check the action in the empty panel.
+        panel = page.split("Nothing matches “nowhere”", 1)[1].split("</div>", 1)[0]
+        assert f'href="{path}?q=nowhere&amp;archived=1">Show archived</a>' in panel
 
 
 def test_pages_use_the_same_words(client, vault):

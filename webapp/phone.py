@@ -159,7 +159,7 @@ def filters(request: Request) -> dict[str, Any]:
         "categories": [
             {"value": c["name"], "label": c["name"], "count": c["count"]} for c in cats
         ],
-        "no_categories_text": None if cats else words.NO_CATEGORIES,
+        "no_categories_text": None if cats else words.no_categories(sync_running()),
         "subreddits": [
             {"value": s["name"], "label": f"r/{s['name']}", "count": s["count"]}
             for s in store.subreddit_counts(user.id, archived)
@@ -186,8 +186,13 @@ def items(request: Request) -> dict[str, Any]:
     out = api.paged([card(i) for i in found.items], page, found.total, api.PER_PAGE)
     out["count_text"] = words.items_text(found.total, archived)
     filtered = (kind, status) != ("all", "all")
-    empty = words.NO_MATCH if filtered else words.nothing_saved(archived)
-    out["empty_text"] = None if found.total else empty
+    out["empty_text"] = None
+    if not found.total:
+        out["empty_text"] = (
+            words.NO_MATCH
+            if filtered
+            else words.nothing_saved(archived, sync_running())
+        )
     return out
 
 

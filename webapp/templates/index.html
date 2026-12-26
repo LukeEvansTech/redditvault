@@ -23,7 +23,7 @@
   {{ fkp.panel_head("Categories", id="cats") }}
   {% if categories %}
   <div class="pad">{{ fkp.chips(categories) }}</div>
-  {% else %}{{ fkp.empty(text=words.NO_CATEGORIES) }}{% endif %}
+  {% else %}{{ fkp.empty(text=words.no_categories(syncing)) }}{% endif %}
 </section>
 
 {% if subreddits %}
@@ -35,7 +35,7 @@
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
 {% else %}
-<div class="panel">{{ fkp.empty(text=words.no_results(search, show_archived, current_subreddit) if search else words.nothing_saved(show_archived),
+<div class="panel">{{ fkp.empty(text=words.no_results(search, show_archived, current_subreddit) if search else words.nothing_saved(show_archived, syncing),
   action=words.ARCHIVED["1"] if search and not show_archived else "",
   path=fk.href(path, request.query_params, archived=1, page=None)) }}</div>
 {% endif %}
