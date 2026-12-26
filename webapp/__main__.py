@@ -1,7 +1,8 @@
 """``python -m webapp serve``: the pages, the phone's routes and the daily sync, on port 5000.
 ``python -m webapp sync [--full] [--no-notify]``: run one sync through the run ledger, then exit.
 ``python -m webapp push-test``: send a test alert to every registered phone.
-``python -m webapp push-forget DEVICE``: remove one phone, by the characters push-test shows."""
+``python -m webapp push-forget DEVICE``: remove one phone, by the characters push-test shows.
+"""
 
 import argparse
 import json
