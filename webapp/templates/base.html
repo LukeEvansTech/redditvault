@@ -15,9 +15,9 @@
 {% endblock %}
 {% block status %}
 {% if user %}
-{% set synced %}u/{{ user.username }} · {{ words.LAST_SYNC }}
-{{ fkp.when(user.last_sync_at, relative=true) if user.last_sync_at else words.NEVER }}{% endset %}
-{{ fkp.status_line([(words.sync_tone(user.last_sync_at), synced)]
-  + ([("warn", words.SYNCING)] if syncing else [])) }}
+{% set synced %}u/{{ user.username }} · {% if syncing %}{{ words.SYNCING }}
+{% else %}{{ words.LAST_SUCCESS if last_failure else words.LAST_SYNC }}
+{{ fkp.when(user.last_sync_at, relative=true) if user.last_sync_at else words.NEVER }}{% endif %}{% endset %}
+{{ fkp.status_line([(words.sync_tone(user.last_sync_at, last_failure, syncing), synced)]) }}
 {% endif %}
 {% endblock %}

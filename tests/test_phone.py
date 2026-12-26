@@ -138,6 +138,55 @@ def test_answers_match_fixtures(client, vault, name, path):
     _same(name, r.json())
 
 
+def test_first_sync_replaces_idle_instructions_on_the_page_and_phone(
+    client, user, monkeypatch
+):
+    idle = client.get("/").text
+    assert "Use Sync now" in idle and "No categories yet. Sync" in idle
+    assert "Use Sync now" in client.get("/api/v1/items").json()["empty_text"]
+    assert (
+        "No categories yet. Sync"
+        in client.get("/api/v1/filters").json()["no_categories_text"]
+    )
+    for module in ("webapp.views", "webapp.phone"):
+        monkeypatch.setattr(f"{module}.sync_running", lambda: True)
+    page = client.get("/").text
+    assert "Syncing now" in page and "Refresh now" in page
+    assert "Sync now" not in page and "No categories yet. Sync" not in page
+    home = client.get("/api/v1/home").json()
+    assert (
+        home["items"] == 0 and home["last_sync_at"] is None and not home["sync_action"]
+    )
+    items = client.get("/api/v1/items").json()
+    filters = client.get("/api/v1/filters").json()
+    assert items["empty_text"] == "Fetching your saved items from Reddit."
+    assert (
+        filters["no_categories_text"]
+        == "Categories will appear as your saved items arrive."
+    )
+    assert items["empty_text"] in page and filters["no_categories_text"] in page
+    _same("home-first-sync", home)
+    _same("items-first-sync", items)
+    _same("filters-first-sync", filters)
+
+
+def test_home_sync_replaces_a_previous_failure(client, vault, monkeypatch):
+    for module in ("webapp.views", "webapp.phone"):
+        monkeypatch.setattr(f"{module}.sync_running", lambda: True)
+    current = client.get("/api/v1/home").json()
+    _same("home-syncing", current)
+    assert current["syncing"] and current["sync_action"] is None
+    assert current["last_sync_tone"] == "warn" and not current["last_failure_text"]
+    page = client.get("/").text
+    assert "Syncing now" in page and "The last sync failed" not in page
+    for module in ("webapp.views", "webapp.phone"):
+        monkeypatch.setattr(f"{module}.sync_running", lambda: False)
+        monkeypatch.setattr(f"{module}.last_failure", lambda: None)
+    finished = client.get("/api/v1/home").json()
+    _same("home-synced", finished)
+    assert finished["last_sync_tone"] == "ok" and finished["sync_action"]
+
+
 def test_home_before_reddit_is_connected(client):
     _same("home-unconnected", client.get("/api/v1/home").json())
     r = client.get("/api/v1/items")
@@ -382,6 +431,14 @@ def test_a_preview_has_no_markdown(vault, markdown, shown):
     assert words.excerpt(store.get_item(vault.id, "ex1")) == shown
 
 
+def test_empty_search_offers_archived_without_losing_the_terms(client, vault):
+    for path in ("/", "/search", "/category/Self-Hosting%20%26%20Homelab"):
+        page = client.get(f"{path}?q=nowhere").text
+        # The filter bar already includes a general link; check the action in the empty panel.
+        panel = page.split("Nothing matches “nowhere”", 1)[1].split("</div>", 1)[0]
+        assert f'href="{path}?q=nowhere&amp;archived=1">Show archived</a>' in panel
+
+
 def test_pages_use_the_same_words(client, vault):
     home = client.get("/").text
     assert "The last sync failed: Token refresh failed." in home
@@ -393,7 +450,8 @@ def test_pages_use_the_same_words(client, vault):
     assert "3 results for “sample”" in client.get("/search?q=sample").text
     assert '<span class="badge">post</span>' in home  # kind_label, kind_tone "plain"
     assert '<span class="badge ok">reviewed</span>' in home  # reviewed_tone
-    assert '<i class="dot ok"></i>u/testuser · synced' in home  # last_sync_tone, labels
+    assert "u/testuser · Last successful sync" in home
+    assert '<i class="dot ok"></i>u/testuser' not in home
     assert (
         '<time class="when"' in home
         and '<a class="btn" href="/auth/login">Reconnect Reddit</a>' in home

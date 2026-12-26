@@ -121,7 +121,7 @@ def home() -> dict[str, Any]:
         if user
         else {"items": 0, "unreviewed": 0, "archived": 0}
     )
-    failed = last_failure() if user else None
+    failed = last_failure() if user and not syncing else None
     synced = user.last_sync_at if user else None
     return {
         "account": (
@@ -135,8 +135,8 @@ def home() -> dict[str, Any]:
         "sync_action": words.SYNC_NOW if user and not syncing else None,
         "last_sync_at": _iso(synced),
         "last_sync_label": words.NEVER if user and not synced else None,
-        "last_sync_tone": words.sync_tone(synced) if user else None,
-        "labels": {"last_sync": words.LAST_SYNC},
+        "last_sync_tone": words.sync_tone(synced, failed, syncing) if user else None,
+        "labels": {"last_sync": words.LAST_SUCCESS if failed else words.LAST_SYNC},
         "last_failure_text": words.failure(failed["error"]) if failed else None,
         "reconnect_text": words.RECONNECT if failed and failed["reconnect"] else None,
         "items": counts["items"],
@@ -159,7 +159,7 @@ def filters(request: Request) -> dict[str, Any]:
         "categories": [
             {"value": c["name"], "label": c["name"], "count": c["count"]} for c in cats
         ],
-        "no_categories_text": None if cats else words.NO_CATEGORIES,
+        "no_categories_text": None if cats else words.no_categories(sync_running()),
         "subreddits": [
             {"value": s["name"], "label": f"r/{s['name']}", "count": s["count"]}
             for s in store.subreddit_counts(user.id, archived)
@@ -186,8 +186,13 @@ def items(request: Request) -> dict[str, Any]:
     out = api.paged([card(i) for i in found.items], page, found.total, api.PER_PAGE)
     out["count_text"] = words.items_text(found.total, archived)
     filtered = (kind, status) != ("all", "all")
-    empty = words.NO_MATCH if filtered else words.nothing_saved(archived)
-    out["empty_text"] = None if found.total else empty
+    out["empty_text"] = None
+    if not found.total:
+        out["empty_text"] = (
+            words.NO_MATCH
+            if filtered
+            else words.nothing_saved(archived, sync_running())
+        )
     return out
 
 

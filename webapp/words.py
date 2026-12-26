@@ -72,13 +72,13 @@ CONNECT = (
 CONNECT_TITLE = "Connect Reddit"
 CONNECT_FIRST = "Connect Reddit on the website first."
 LAST_SYNC = "synced"
+LAST_SUCCESS = "Last successful sync"
 RECONNECT = "Reddit may need reconnecting on the website."
 RECONNECT_LINK = "Reconnect Reddit"
 REDDIT_LINKS = "Reddit links"  # the setting page's own title
 
 NO_ITEM = "No such item."
 NO_MATCH = "No items match these filters."
-NO_CATEGORIES = "No categories yet. Sync to fetch your saved items."
 EXCERPT = 200
 CUT_SHORT = "[This copy stops at 2,000 characters.]"
 INCLUDING_ARCHIVED = " including archived"
@@ -131,8 +131,17 @@ def no_results(query: str, archived: bool, filtered: bool = False) -> str:
     return f"Nothing matches “{query}”{where}.{hidden}"
 
 
-def nothing_saved(archived: bool) -> str:
+def no_categories(syncing: bool) -> str:
+    """A running sync has no Sync now button."""
+    if syncing:
+        return "Categories will appear as your saved items arrive."
+    return "No categories yet. Sync to fetch your saved items."
+
+
+def nothing_saved(archived: bool, syncing: bool) -> str:
     """The home list's empty state."""
+    if syncing:
+        return "Fetching your saved items from Reddit."
     hidden = "" if archived else ", or all of it is archived"
     return f"Nothing saved here{hidden}. Use Sync now to fetch your saves."
 
@@ -227,8 +236,12 @@ def excerpt(item) -> str | None:
     return _plain(own) or None
 
 
-def sync_tone(synced) -> str:
-    """The dot beside the last sync: ok once a sync has finished."""
+def sync_tone(synced, failed, syncing) -> str:
+    """A past success is history while the current sync is running or failed."""
+    if syncing:
+        return "warn"
+    if failed:
+        return "plain"
     return "ok" if synced else "warn"
 
 
