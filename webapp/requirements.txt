@@ -35,7 +35,7 @@ fastapi==0.168.3
     # via
     #   -r requirements.in
     #   fieldkit
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.100.0
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.103.0
     # via -r requirements.in
 h11==0.16.0
     # via
@@ -83,7 +83,9 @@ pydantic-core==2.50.5
 python-dateutil==4.0.0
     # via croniter
 python-multipart==0.0.37
-    # via -r requirements.in
+    # via
+    #   -r requirements.in
+    #   fieldkit
 pyyaml==6.0.5
     # via apprise
 requests==2.34.2

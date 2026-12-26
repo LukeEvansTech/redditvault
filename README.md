@@ -121,6 +121,11 @@ gateway in front signs the phone in, as it signs in the browser; a write carries
 the state the phone showed (`seen`) and a stale one is refused with 409. The
 exact answers are in `tests/fixtures/phone/`.
 
+A failed sync alerts the registered phones. A phone that has not opened the app for 90 days is
+dropped at the next send and registers again when it is opened; `APNS_KEEP_DAYS` changes the
+number of days, and `0` keeps every phone. `python -m webapp push-forget DEVICE` removes one
+phone, named by the first characters of its token, which `python -m webapp push-test` shows.
+
 ## Development
 
 ```bash
