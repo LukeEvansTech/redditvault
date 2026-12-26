@@ -20,7 +20,8 @@ and the phone, as fieldkit's `APP.md` allows an app that differs.
   Reddit client over `fieldkit.net`, no Flask), `sync.py` (pulls saved items;
   `python -m webapp serve` is what the image runs;
   `python -m webapp sync [--full] [--no-notify]` runs one sync; the app also runs one daily
-  and on Sync now, all behind the run lock; `python -m webapp push-test` sends a test alert), `store.py` (SQLite through fieldkit.db),
+  and on Sync now, all behind the run lock; `python -m webapp push-test` sends a test alert and
+  `python -m webapp push-forget DEVICE` removes one phone), `store.py` (SQLite through fieldkit.db),
   `threads.py` (the copies of whole threads: joining a newer to an older, and the rows of
   `/item/<id>/copy`), `media.py` (the pictures and videos in those copies: which there are, and
   fetching each into `media/` beside the database), `categories.py`, `config.py`.

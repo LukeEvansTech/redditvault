@@ -1,6 +1,8 @@
 """``python -m webapp serve``: the pages, the phone's routes and the daily sync, on port 5000.
 ``python -m webapp sync [--full] [--no-notify]``: run one sync through the run ledger, then exit.
-``python -m webapp push-test``: send a test alert to every registered phone."""
+``python -m webapp push-test``: send a test alert to every registered phone.
+``python -m webapp push-forget DEVICE``: remove one phone, by the characters push-test shows.
+"""
 
 import argparse
 import json
@@ -24,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
         "--no-notify", action="store_true", help="send no alert if the sync fails"
     )
     sub.add_parser("push-test", help="send a test alert to every registered phone")
+    forget = sub.add_parser("push-forget", help="remove one registered phone")
+    forget.add_argument("device", help="the start of its token, as push-test shows")
     args = parser.parse_args(argv)
     logs.setup()
 
@@ -40,6 +44,10 @@ def main(argv: list[str] | None = None) -> int:
         results = push.test(runtime.db, runtime.common)
         print(push.report(results))
         return 0 if any(r.status == 200 for r in results) else 1
+    if args.command == "push-forget":
+        said = push.forget_device(runtime.db, args.device)
+        print(said)
+        return 0 if said == "removed" else 1
     user = store.find_user()
     if user is None:
         print("No user in the database: connect Reddit through the web app first.")

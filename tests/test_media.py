@@ -69,7 +69,7 @@ def web(monkeypatch):
     """Reddit's file servers: an address answers what is put here, and any other is a 404."""
     made = SimpleNamespace(files={}, asked=[])
 
-    def open_public(url, referer="", timeout=30):
+    def open_public(url, referer="", timeout=30, *, user_agent=None, deadline=None):
         made.asked.append(url)
         kind, body, *size = made.files.get(url, (404, b""))
         if isinstance(kind, Exception):
