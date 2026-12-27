@@ -270,6 +270,8 @@ def _video(manifest: str, path: Path, last: bool) -> str:
         for n, name in enumerate(filter(None, _parts(text))):
             parts.append(path.with_suffix(f".{n}.part"))
             try:
+                if _NOT_IN_AN_ADDRESS.search(name):
+                    raise _Useless
                 _save(urljoin(manifest, name), parts[-1])
             except _Useless as e:
                 if n == 0:

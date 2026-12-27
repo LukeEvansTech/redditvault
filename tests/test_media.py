@@ -300,6 +300,18 @@ def test_a_videos_parts_come_only_from_reddits_file_servers(sync, web, start, pa
         assert held() == [] and store.waiting_media() == 1
 
 
+@pytest.mark.parametrize("space", ["&#9;", "&#10;"])
+def test_part_names_are_checked_before_joining(sync, web, space):
+    fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
+    listed = PARTS.replace("DASH_720", "DASH_" + space + "720")
+    web.files = {
+        MANIFEST: ("application/dash+xml", listed.encode()),
+        fallback: ("video/mp4", b"MP4!"),
+    }
+    assert sync(post=VIDEO)[0] == "success"
+    assert web.asked == [MANIFEST, fallback]
+
+
 def test_a_part_that_is_not_an_mp4_is_not_joined(sync, web):
     fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
     web.files = {
