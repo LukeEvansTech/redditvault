@@ -258,6 +258,20 @@ def test_a_manifest_is_read_up_to_its_size_limit(sync, web, over):
     assert (whole == b"MP4!") == bool(over)
 
 
+@pytest.mark.parametrize("end", ["/>", "></Representation>"])
+def test_an_empty_entry_leaves_the_next_groups_directory_alone(sync, web, end):
+    empty = '<Representation bandwidth="999"' + end
+    groups = (
+        "<AdaptationSet>"
+        '<Representation bandwidth="100"><BaseURL>clip.mp4</BaseURL></Representation>'
+        f"{empty}</AdaptationSet>"
+        "<AdaptationSet><BaseURL>clips/</BaseURL></AdaptationSet>"
+    )
+    web.files = {MANIFEST: ("application/dash+xml", f"<MPD>{groups}</MPD>".encode())}
+    sync(post=VIDEO)
+    assert web.asked[1] == MANIFEST.replace("DASHPlaylist.mpd", "clip.mp4")
+
+
 def test_each_entry_of_a_manifest_is_read_on_its_own(sync, web):
     empty = '<Representation bandwidth="999">'  # names no file, so it is not a part
     second = '<Representation id="2"'

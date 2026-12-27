@@ -209,7 +209,10 @@ def _listed(manifest: str) -> Iterator[tuple[int, str]]:
     """The rate and the file of each entry of a video's manifest that gives both."""
     for entry in _ENTRY.split(manifest)[1:]:
         tag, _, rest = entry.partition(">")
-        if (rate := _RATE.search(tag)) and (file := _FILE.search(rest)):
+        if tag.rstrip().endswith("/"):
+            continue
+        body = rest.partition("</Representation")[0]
+        if (rate := _RATE.search(tag)) and (file := _FILE.search(body)):
             yield int(rate[1]), unescape(file[1])
 
 
