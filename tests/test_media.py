@@ -12,11 +12,13 @@ from fractions import Fraction
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
+from urllib.request import AbstractHTTPHandler
 
 import av
 import pytest
 from fieldkit import net
 from webapp import media, store, threads, words
+from webapp.reddit import RedditAPIError
 from webapp.sync import sync_user_items
 
 from .test_threads import SAVED, comment, last_run, page
@@ -67,22 +69,46 @@ def clip(kind, container="mp4"):
 @pytest.fixture
 def web(monkeypatch):
     """Reddit's file servers: an address answers what is put here, and any other is a 404."""
-    made = SimpleNamespace(files={}, asked=[])
+    made = SimpleNamespace(files={}, asked=[], deadlines=[])
 
-    def open_public(url, referer="", timeout=30, *, user_agent=None, deadline=None):
+    # pylint: disable-next=protected-access
+    class RecordingWatchdog(net._Watchdog):
+        """Keep the original deadline so each media request can report it."""
+
+        def __init__(self, seconds=None):
+            super().__init__(seconds)
+            self.requested_deadline = seconds
+
+    def do_open(handler, connection, req):
+        url = req.full_url
         made.asked.append(url)
+        # pylint: disable-next=protected-access
+        made.deadlines.append(net._WATCHDOG.get().requested_deadline)
         kind, body, *size = made.files.get(url, (404, b""))
         if isinstance(kind, Exception):
             raise kind
+        if kind == 302:
+            headers = Message()
+            headers["Location"] = body
+            return SimpleNamespace(
+                code=302,
+                msg="Found",
+                info=lambda: headers,
+                close=lambda: None,
+                read=bytes,
+            )
         if isinstance(kind, int):
             raise HTTPError(url, kind, "no", Message(), None)
         answer = io.BytesIO(body)
+        answer.code, answer.msg = 200, "OK"
+        answer.info = lambda: answer.headers
         answer.headers = Message()
         answer.headers["Content-Type"] = kind
         answer.headers["Content-Length"] = str(size[0] if size else len(body))
         return answer
 
-    monkeypatch.setattr(net, "open_public", open_public)
+    monkeypatch.setattr(net, "_Watchdog", RecordingWatchdog)
+    monkeypatch.setattr(AbstractHTTPHandler, "do_open", do_open)
     return made
 
 
@@ -173,6 +199,7 @@ def test_a_sync_keeps_the_pictures_and_the_page_shows_them(client, sync, web):
     status, _ = sync(said, post=PICTURE)
     assert status == "success"
     assert held() == ["c9.jpg", "pic1.png"]
+    assert web.deadlines == [3600, 3600]
     assert store.waiting_media() == 0
 
     text = client.get("/item/abc123/copy").text
@@ -291,9 +318,45 @@ def test_a_part_that_is_not_an_mp4_is_not_joined(sync, web):
 @pytest.mark.parametrize("tail", ["?.mpd", "#.mpd", "?/DASHPlaylist.mpd"])
 def test_only_a_videos_own_manifest_is_read_as_one(sync, web, tail):
     address = PICTURE["url"] + tail
-    web.files = {address: ("image/png", b"PNG!")}
+    web.files = {address.partition("#")[0]: ("image/png", b"PNG!")}
     assert sync(post={**PICTURE, "url": address})[0] == "success"
     assert held() == ["pic1.png"]
+
+
+@pytest.mark.parametrize(
+    ("start", "target"),
+    [
+        (PICTURE["url"], "https://i.redd.invalid/pic1.png"),
+        (MANIFEST, PICTURE["url"]),
+    ],
+)
+def test_redirects_keep_the_rules_of_the_original_request(app, web, start, target):
+    second = start + "?next"
+    web.files = {start: (302, second), second: (302, target)}
+    with pytest.raises(RedditAPIError):
+        media.fetch("pic1", [start])
+    assert web.asked == [start, second]
+
+
+def test_a_file_keeps_the_file_rule_through_each_redirect(app, web):
+    picture = PICTURE["url"]
+    target = picture + "?next"
+    web.files = {
+        picture: (302, MANIFEST),
+        MANIFEST: (302, target),
+        target: ("image/png", b"PNG!"),
+    }
+    media.folder().mkdir(parents=True, exist_ok=True)
+    assert media.fetch("pic1", [picture]) == "pic1.png"
+    assert web.asked == [picture, MANIFEST, target]
+
+
+def test_a_late_manifest_refusal_counts_as_a_timeout(app, web, monkeypatch):
+    web.files = {MANIFEST: (404, b"")}
+    # pylint: disable-next=protected-access
+    monkeypatch.setattr(net._Watchdog, "over", lambda _watch: True)
+    with pytest.raises(TimeoutError):
+        media.fetch("vid1", [MANIFEST])
 
 
 def test_each_address_is_checked_before_it_is_asked(app, web):
