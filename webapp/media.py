@@ -6,8 +6,10 @@ import heapq
 import re
 import shutil
 from collections.abc import Iterator
+from contextlib import contextmanager
 from html import unescape
 from pathlib import Path
+from urllib import request
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 
@@ -121,12 +123,65 @@ def in_copy(copy: dict) -> dict[str, list[str]]:
     return found
 
 
+# Keep Fieldkit's public connections and time limit in a media-only opener.
+# pylint: disable=protected-access
+class _MediaRedirect(net._Redirect):
+    """A manifest stays a manifest, and each file stays on Reddit's servers."""
+
+    def __init__(self, manifest: bool):
+        self.check = _is_manifest if manifest else _reddits
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.check(newurl) or urlsplit(newurl).scheme not in ("http", "https"):
+            fp.close()
+            raise _Useless
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+@contextmanager
+def _open_media(url: str, *, manifest: bool = False):
+    opener = request.OpenerDirector()
+    for handler in (
+        net._HTTP(),
+        net._HTTPS(),
+        request.UnknownHandler(),
+        _MediaRedirect(manifest),
+        request.HTTPDefaultErrorHandler(),
+        request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    url = net.ascii_url(url)
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise _Useless
+    req = request.Request(url, headers={"User-Agent": net.agent(), "Referer": url})
+    watch = net._Watchdog(120 if manifest else None)
+    token = net._WATCHDOG.set(watch)
+    try:
+        try:
+            answer = opener.open(req, timeout=30)
+        except Exception as exc:
+            if watch.over():
+                raise TimeoutError("deadline") from exc
+            raise
+        finally:
+            net._WATCHDOG.reset(token)
+        with answer:
+            if watch.over():
+                raise TimeoutError("deadline")
+            yield answer
+    finally:
+        watch.drop()
+
+
+# pylint: enable=protected-access
+
+
 def _save(url: str, path: Path) -> str:
     """Fetch one file to ``path``; its ending, from what the server says it is."""
     if not _reddits(url):
         raise _Useless
     try:
-        with net.open_public(url) as answer:
+        with _open_media(url) as answer:
             ending = _ENDINGS.get(answer.headers.get_content_type())
             size = int(answer.headers.get("Content-Length") or 0)
             if ending is None or size > MAX_BYTES:
@@ -198,7 +253,8 @@ def _video(manifest: str, path: Path, last: bool) -> str:
     if not _reddits(manifest):
         raise _Useless
     try:
-        body = net.get_public(manifest, limit=MAX_MANIFEST + 1)
+        with _open_media(manifest, manifest=True) as answer:
+            body = net.read_public(answer, limit=MAX_MANIFEST + 1)
     except HTTPError as e:
         if e.code in (403, 404, 410):
             raise _Useless(403 if e.code == 403 else 404) from None
