@@ -69,11 +69,21 @@ def clip(kind, container="mp4"):
 @pytest.fixture
 def web(monkeypatch):
     """Reddit's file servers: an address answers what is put here, and any other is a 404."""
-    made = SimpleNamespace(files={}, asked=[])
+    made = SimpleNamespace(files={}, asked=[], deadlines=[])
+
+    # pylint: disable-next=protected-access
+    class RecordingWatchdog(net._Watchdog):
+        """Keep the original deadline so each media request can report it."""
+
+        def __init__(self, deadline):
+            super().__init__(deadline)
+            self.requested_deadline = deadline
 
     def do_open(handler, connection, req):
         url = req.full_url
         made.asked.append(url)
+        # pylint: disable-next=protected-access
+        made.deadlines.append(net._WATCHDOG.get().requested_deadline)
         kind, body, *size = made.files.get(url, (404, b""))
         if isinstance(kind, Exception):
             raise kind
@@ -97,6 +107,7 @@ def web(monkeypatch):
         answer.headers["Content-Length"] = str(size[0] if size else len(body))
         return answer
 
+    monkeypatch.setattr(net, "_Watchdog", RecordingWatchdog)
     monkeypatch.setattr(AbstractHTTPHandler, "do_open", do_open)
     return made
 
@@ -188,6 +199,7 @@ def test_a_sync_keeps_the_pictures_and_the_page_shows_them(client, sync, web):
     status, _ = sync(said, post=PICTURE)
     assert status == "success"
     assert held() == ["c9.jpg", "pic1.png"]
+    assert web.deadlines == [3600, 3600]
     assert store.waiting_media() == 0
 
     text = client.get("/item/abc123/copy").text

@@ -28,6 +28,7 @@ KINDS = {
 }
 _ENDINGS = {kind: ending for ending, kind in KINDS.items()}
 MAX_BYTES = 500_000_000  # one file
+FILE_DEADLINE = 3600  # seconds for that file, including redirects
 MAX_MANIFEST = 256 * 1024  # a video's list of its parts
 # Left free: the database is on the same disk, and joining a video holds it twice over.
 ROOM = 3 * MAX_BYTES
@@ -154,7 +155,7 @@ def _open_media(url: str, *, manifest: bool = False):
     if urlsplit(url).scheme not in ("http", "https"):
         raise _Useless
     req = request.Request(url, headers={"User-Agent": net.agent(), "Referer": url})
-    watch = net._Watchdog(120 if manifest else None)
+    watch = net._Watchdog(120 if manifest else FILE_DEADLINE)
     token = net._WATCHDOG.set(watch)
     try:
         try:
