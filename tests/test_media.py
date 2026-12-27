@@ -258,6 +258,20 @@ def test_a_manifest_is_read_up_to_its_size_limit(sync, web, over):
     assert (whole == b"MP4!") == bool(over)
 
 
+@pytest.mark.parametrize("end", ["/>", "></Representation>"])
+def test_an_empty_entry_leaves_the_next_groups_directory_alone(sync, web, end):
+    empty = '<Representation bandwidth="999"' + end
+    groups = (
+        "<AdaptationSet>"
+        '<Representation bandwidth="100"><BaseURL>clip.mp4</BaseURL></Representation>'
+        f"{empty}</AdaptationSet>"
+        "<AdaptationSet><BaseURL>clips/</BaseURL></AdaptationSet>"
+    )
+    web.files = {MANIFEST: ("application/dash+xml", f"<MPD>{groups}</MPD>".encode())}
+    sync(post=VIDEO)
+    assert web.asked[1] == MANIFEST.replace("DASHPlaylist.mpd", "clip.mp4")
+
+
 def test_each_entry_of_a_manifest_is_read_on_its_own(sync, web):
     empty = '<Representation bandwidth="999">'  # names no file, so it is not a part
     second = '<Representation id="2"'
@@ -298,6 +312,18 @@ def test_a_videos_parts_come_only_from_reddits_file_servers(sync, web, start, pa
         assert (media.folder() / "vid1.mp4").read_bytes() == b"MP4!"
     else:  # the sound: asked for again, as when it is refused
         assert held() == [] and store.waiting_media() == 1
+
+
+@pytest.mark.parametrize("space", ["&#9;", "&#10;"])
+def test_part_names_are_checked_before_joining(sync, web, space):
+    fallback = VIDEO["media"]["reddit_video"]["fallback_url"]
+    listed = PARTS.replace("DASH_720", "DASH_" + space + "720")
+    web.files = {
+        MANIFEST: ("application/dash+xml", listed.encode()),
+        fallback: ("video/mp4", b"MP4!"),
+    }
+    assert sync(post=VIDEO)[0] == "success"
+    assert web.asked == [MANIFEST, fallback]
 
 
 def test_a_part_that_is_not_an_mp4_is_not_joined(sync, web):
