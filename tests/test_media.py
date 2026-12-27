@@ -75,9 +75,9 @@ def web(monkeypatch):
     class RecordingWatchdog(net._Watchdog):
         """Keep the original deadline so each media request can report it."""
 
-        def __init__(self, deadline):
-            super().__init__(deadline)
-            self.requested_deadline = deadline
+        def __init__(self, seconds=None):
+            super().__init__(seconds)
+            self.requested_deadline = seconds
 
     def do_open(handler, connection, req):
         url = req.full_url
@@ -326,7 +326,7 @@ def test_only_a_videos_own_manifest_is_read_as_one(sync, web, tail):
 @pytest.mark.parametrize(
     ("start", "target"),
     [
-        (PICTURE["url"], PICTURE["url"].replace(".it/", ".invalid/")),
+        (PICTURE["url"], "https://i.redd.invalid/pic1.png"),
         (MANIFEST, PICTURE["url"]),
     ],
 )
