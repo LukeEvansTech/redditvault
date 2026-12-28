@@ -62,7 +62,7 @@ jinja2==3.1.6
     # via
     #   -r requirements.in
     #   fieldkit
-markdown==3.11.4
+markdown==3.11.5
     # via apprise
 markupsafe==3.0.4
     # via jinja2
