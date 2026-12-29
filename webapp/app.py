@@ -4,6 +4,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 
 from fastapi import FastAPI
 from fieldkit import api, design, guard, metrics, pages
@@ -65,6 +66,8 @@ def create_app(config_class=Config) -> VaultApp:
         "REDDITVAULT",
         db_path=db_path(settings["DATABASE_URI"], str(runtime.INSTANCE_PATH)),
     )
+    # fieldkit reads REDDITVAULT_TZ alone; the schedule also takes TZ, and its wait must match it.
+    common = replace(common, timezone=settings.get("SYNC_TIMEZONE", "UTC"))
     runtime.common = common
 
     @asynccontextmanager
