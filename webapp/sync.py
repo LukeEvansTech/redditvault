@@ -324,16 +324,19 @@ def start(trigger: str = "manual") -> bool | str:
     return runs.begin(open_ledger(), lambda t: synced(user.id, t), trigger)
 
 
-def scheduled_sync(trigger: str = "schedule") -> dict | None:
-    """The daily job: an incremental sync of the vault's one account, if it is connected."""
+def scheduled_sync(trigger: str = "schedule") -> bool:
+    """The daily job: an incremental sync of the vault's one account, if it is connected.
+    False only when another sync holds the lock: ``runs.scheduled`` then asks again."""
     user = store.find_user()
     if user is None:
         log.info("Scheduled sync skipped: Reddit is not connected")
-        return None
-    result = sync_user_items(user.id, False, trigger)
-    if "error" in result:
-        log.error("Scheduled sync failed: %s", result["error"])
-    return result
+        return True
+    error = sync_user_items(user.id, False, trigger).get("error")
+    if error == ALREADY_RUNNING:
+        return False
+    if error:
+        log.error("Scheduled sync failed: %s", error)
+    return True
 
 
 def _alert(message: str, crash: BaseException | None) -> str:
@@ -393,7 +396,8 @@ def _run_sync(
         ):
             if left := copy():
                 runs.source(ledger, run_id, name, error=left)
-        runs.finish(ledger, run_id)
+        # The noun: a good sync ends the silence after the alert for a wait that gave up.
+        runs.finish(ledger, run_id, noun="sync")
 
         return {
             "status": "success",

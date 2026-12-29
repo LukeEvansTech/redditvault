@@ -40,7 +40,15 @@ def _start_schedule(settings: dict):
         return None
     expr, tz = settings["SYNC_SCHEDULE"], settings["SYNC_TIMEZONE"]
     ledger = open_ledger()
-    handle = scheduler.start(expr, tz, sync.scheduled_sync, "sync")
+    # Waits for a sync someone started by hand, instead of losing the scheduled one.
+    handle = scheduler.start(
+        expr,
+        tz,
+        lambda: runs.scheduled(
+            ledger, runtime.common, expr, sync.scheduled_sync, "sync"
+        ),
+        "sync",
+    )
     if store.find_user() and scheduler.missed(expr, tz, runs.last_started(ledger)):
         log.info("Catching up the sync a restart cost")
         sync.start("start")

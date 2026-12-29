@@ -71,6 +71,7 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   and the page waiting. An unsave takes a page not sent yet off the queue and leaves a sent one.
 - **One sync at a time, and a restart does not cost one.** Every way a sync starts (the
   schedule, Sync now, the phone, connecting, the start-up catch-up) takes `runs.only`.
+  The scheduled one waits for the lock (`runs.scheduled`); the others are refused at once.
 - **A failed sync tells the phone at once.** A crash sends fieldkit's `notify.crashed`
   ("Problem: the sync crashed", the error's type only); a failure the sync reports (Reddit
   refused, the token is gone) sends "Problem: the sync failed" with the run's own error. Both
