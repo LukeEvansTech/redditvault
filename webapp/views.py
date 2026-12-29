@@ -226,7 +226,7 @@ def saved_copy(request: Request, item_id: str):
     thread = item and store.thread_id(item)
     row = store.get_thread(thread) if thread else None
     copy = threads.load(thread) if thread else None
-    if row is None or copy is None:
+    if item is None or row is None or copy is None:
         raise pages.not_found(words.NO_COPY, "Open Saved", "/")
     under = threads.replies(copy)
     tops = under.get("", [])
