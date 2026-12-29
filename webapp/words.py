@@ -46,6 +46,7 @@ ALREADY_SAVED = "This item is already saved on Reddit."
 RECENTLY_UNSAVED = "Recently unsaved"
 NOTHING_UNSAVED = "Nothing unsaved yet. An item you unsave on Reddit is listed here."
 CHANGED = "This item changed since the page was loaded. Nothing was changed."
+SAVE_BUSY = "A change to this item is already in progress. Try again in a moment."
 
 COPY = "Saved copy"
 NO_COPY = "No saved copy of this thread yet"
