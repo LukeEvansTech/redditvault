@@ -356,17 +356,33 @@ def save_tokens(
 
 
 # Saved items
+#
+# An item is one Reddit fullname (``t3_abc``): a post and a comment can share the short id
+# ``abc``. The file allows a ``reddit_id`` once per user and must not change, so that column is
+# the row's key: the short id for the first of such a pair stored, the fullname for the second.
+# A key never changes, so an address, a queued page or a phone that holds one keeps its item.
 
 
-def get_item(user_id: int, reddit_id: str) -> Record | None:
-    """One saved item by its Reddit id, or None."""
-    return _read(
-        get_db().one(
-            "SELECT * FROM saved_items WHERE user_id = ? AND reddit_id = ?",
-            user_id,
-            reddit_id,
-        )
-    )
+def _which(user_id: int, item_id: str) -> tuple[str, list[Any]]:
+    """The clause for one item, named by its key or its fullname. A short id is only ever the
+    row that holds it as its key, never the other item of a pair."""
+    short = item_id.partition("_")[2]
+    if not short:
+        return "user_id = ? AND reddit_id = ?", [user_id, item_id]
+    # Both keys the fullname can have, so that the unique index finds it.
+    where = "user_id = ? AND reddit_id IN (?, ?) AND reddit_fullname = ?"
+    return where, [user_id, short, item_id, item_id]
+
+
+def short_id(item: Any) -> str:
+    """An item's id as Reddit's threads give it, without its type."""
+    return str(item.reddit_id).rpartition("_")[2]
+
+
+def get_item(user_id: int, item_id: str) -> Record | None:
+    """One saved item by its key or its fullname, or None."""
+    where, args = _which(user_id, item_id)
+    return _read(get_db().one(f"SELECT * FROM saved_items WHERE {where}", *args))
 
 
 def find_item_by_permalink(user_id: int, fragment: str) -> Record | None:
@@ -382,7 +398,8 @@ def find_item_by_permalink(user_id: int, fragment: str) -> Record | None:
 
 def insert_item(**fields: Any) -> None:
     """Store a new saved item. ``user_id``, ``reddit_id``, ``reddit_fullname``, ``item_type``,
-    ``subreddit``, ``permalink`` and ``created_utc`` are required."""
+    ``subreddit``, ``permalink`` and ``created_utc`` are required. When another item holds the
+    short id, this one's key is its fullname; the same item twice is still refused."""
     unknown = set(fields) - set(_ITEM_FIELDS)
     if unknown:
         raise ValueError(f"not a saved_items column: {sorted(unknown)}")
@@ -402,10 +419,17 @@ def insert_item(**fields: Any) -> None:
         )
         for n in names
     ]
-    marks = ", ".join("?" * len(names))
-    get_db().run(
-        f"INSERT INTO saved_items ({', '.join(names)}) VALUES ({marks})", *values
+    key = (
+        "CASE WHEN EXISTS (SELECT 1 FROM saved_items WHERE user_id = :user_id"
+        " AND reddit_id = :reddit_id AND reddit_fullname <> :reddit_fullname)"
+        " THEN :reddit_fullname ELSE :reddit_id END"
     )
+    marks = ", ".join(key if n == "reddit_id" else f":{n}" for n in names)
+    with get_db().tx() as c:
+        c.execute(
+            f"INSERT INTO saved_items ({', '.join(names)}) VALUES ({marks})",
+            dict(zip(names, values)),
+        )
 
 
 def touch_item(item: Record, score: int, num_comments: int | None) -> None:
@@ -424,10 +448,10 @@ def delete_item(item_id: int) -> None:
     get_db().run("DELETE FROM saved_items WHERE id = ?", item_id)
 
 
-def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
+def set_state(user_id: int, item_id: str, state: dict) -> Record | None:
     """Apply the ``reviewed``, ``notes`` and ``archived`` keys present in ``state``.
     Returns the item as stored afterwards, or None when there is no such item."""
-    item = get_item(user_id, reddit_id)
+    item = get_item(user_id, item_id)
     if item is None:
         return None
     sets, values = [], []
@@ -439,54 +463,57 @@ def set_state(user_id: int, reddit_id: str, state: dict) -> Record | None:
         get_db().run(
             f"UPDATE saved_items SET {', '.join(sets)} WHERE id = ?", *values, item.id
         )
-    return get_item(user_id, reddit_id)
+    return get_item(user_id, item_id)
 
 
-def set_reviewed(user_id: int, reddit_id: str, seen: bool) -> bool | None:
+def set_reviewed(user_id: int, item_id: str, seen: bool) -> bool | None:
     """Flip ``reviewed``, but only away from ``seen``, the value the page or phone showed: one
     conditional UPDATE. True: flipped. False: it had changed meanwhile. None: no such item.
     """
+    where, args = _which(user_id, item_id)
     with get_db().tx() as c:
         cur = c.execute(
-            "UPDATE saved_items SET reviewed = ? WHERE user_id = ? AND reddit_id = ?"
+            f"UPDATE saved_items SET reviewed = ? WHERE {where}"
             " AND coalesce(reviewed, 0) = ?",
-            (int(not seen), user_id, reddit_id, int(seen)),
+            (int(not seen), *args, int(seen)),
         )
         if cur.rowcount:
             return True
-        found = c.execute(
-            "SELECT 1 FROM saved_items WHERE user_id = ? AND reddit_id = ?",
-            (user_id, reddit_id),
-        ).fetchone()
+        found = c.execute(f"SELECT 1 FROM saved_items WHERE {where}", args).fetchone()
         return False if found else None
 
 
-def archive_item(user_id: int, reddit_id: str) -> bool:
+def archive_item(user_id: int, item_id: str) -> bool:
     """Mark an item archived unless it already is. True when this call archived it."""
+    item = get_item(user_id, item_id)
+    if item is None:
+        return False
     with get_db().tx() as c:
         cur = c.execute(
-            "UPDATE saved_items SET archived = 1 WHERE user_id = ? AND reddit_id = ?"
+            "UPDATE saved_items SET archived = 1 WHERE id = ?"
             " AND coalesce(archived, 0) = 0",
-            (user_id, reddit_id),
+            (item.id,),
         )
-        archive.drop(c, reddit_id)
+        archive.drop(c, item.reddit_id)
         if cur.rowcount:
             c.execute(
                 "INSERT OR REPLACE INTO unsaved (reddit_id, at) VALUES (?, ?)",
-                (reddit_id, _stamp(datetime.utcnow())),
+                (item.reddit_id, _stamp(datetime.utcnow())),
             )
         return cur.rowcount > 0
 
 
-def unarchive_item(user_id: int, reddit_id: str) -> bool:
+def unarchive_item(user_id: int, item_id: str) -> bool:
     """Take an item saved on Reddit again out of the archive. True when this call did."""
+    item = get_item(user_id, item_id)
+    if item is None:
+        return False
     with get_db().tx() as c:
         cur = c.execute(
-            "UPDATE saved_items SET archived = 0 WHERE user_id = ? AND reddit_id = ?"
-            " AND archived = 1",
-            (user_id, reddit_id),
+            "UPDATE saved_items SET archived = 0 WHERE id = ? AND archived = 1",
+            (item.id,),
         )
-        c.execute("DELETE FROM unsaved WHERE reddit_id = ?", (reddit_id,))
+        c.execute("DELETE FROM unsaved WHERE reddit_id = ?", (item.reddit_id,))
         return cur.rowcount > 0
 
 
@@ -700,7 +727,7 @@ def linked_page(reddit_id: str) -> tuple[str, str] | None:
 def thread_id(item: Any) -> str | None:
     """The id of the thread an item belongs to: a post's own, a comment's from its address."""
     if item.item_type == "post":
-        return str(item.reddit_id)
+        return short_id(item)
     found = _THREAD.search(item.permalink)
     return found.group(1) if found else None
 
@@ -708,9 +735,11 @@ def thread_id(item: Any) -> str | None:
 def thread_items(user_id: int, thread: str) -> list[Record]:
     """The saved items in one thread."""
     rows = get_db().all(
-        "SELECT * FROM saved_items WHERE user_id = ? AND (reddit_id = ? OR permalink LIKE ?)",
+        "SELECT * FROM saved_items WHERE user_id = ?"
+        " AND (reddit_id IN (?, ?) OR permalink LIKE ?)",
         user_id,
         thread,
+        f"t3_{thread}",
         f"%/comments/{thread}%",
     )
     return [i for i in map(_read, rows) if thread_id(i) == thread]

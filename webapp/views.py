@@ -84,7 +84,9 @@ pages.register(
         ("notifications", "Notifications", "/notifications"),
     ],
 )
-templates.env.globals.update(words=words, thread_id=store.thread_id)
+templates.env.globals.update(
+    words=words, thread_id=store.thread_id, short_id=store.short_id
+)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -230,17 +232,17 @@ def saved_copy(request: Request, item_id: str):
     tops = under.get("", [])
     pg = pages.pager(pages.page_number(request), COPY_PAGE, len(tops))
     saved_page = None  # the page of the conversation a saved comment is on
-    if item_id in copy["comments"]:
-        top = threads.top_of(copy, item_id)
+    own_id = store.short_id(item) if item.item_type == "comment" else ""
+    if own_id in copy["comments"]:
+        top = threads.top_of(copy, own_id)
         at = next(n for n, c in enumerate(tops) if c["id"] == top)
         saved_page = at // COPY_PAGE + 1
     shown = list(threads.rows(tops[pg.offset : pg.offset + COPY_PAGE], under))
-    mine = copy["comments"].get(item_id)  # shown above, whichever page it is on
+    mine = copy["comments"].get(own_id)  # shown above, whichever page it is on
     inside = {
-        e["id"]: list(media.of(e))
-        for e in (copy["post"], *(c for _, c in shown), mine)
-        if e
+        f"t1_{c['id']}": list(media.of(c)) for c in (*(c for _, c in shown), mine) if c
     }
+    inside[f"t3_{copy['post'].get('id')}"] = list(media.of(copy["post"]))
     return render(
         request,
         "copy.html",

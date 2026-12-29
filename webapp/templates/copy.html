@@ -5,12 +5,12 @@
 {{ fkp.page_head(words.title(item), level=1, crumbs=[("Saved", "/"), (words.COPY, "")]) }}
 <p class="muted">{{ words.copied_text(row.comments) }} {{ fkp.when(row.copied) }}
   · <a href="{{ reddit_link(item.permalink) }}" target="_blank" rel="noopener noreferrer">{{ words.OPEN }}</a></p>
-{% macro facts(entry) -%}
+{% macro facts(entry, kind) -%}
 <div class="tags small">
   <span>{{ words.by(entry.author) }}</span>
   {{ fkp.day(written(entry)) }}
   <span class="num">{{ words.score_text(entry.score or 0) }}</span>
-  {% if entry.id == item.reddit_id %}{{ fkp.badge(words.SAVED_BADGE, words.REVIEWED_TONE) }}{% endif %}
+  {% if kind == item.item_type and entry.id == short_id(item) %}{{ fkp.badge(words.SAVED_BADGE, words.REVIEWED_TONE) }}{% endif %}
 </div>
 {%- endmacro %}
 {% macro shown(entry_id, where="") -%}
@@ -30,17 +30,17 @@
 {% if item.item_type == "comment" %}
 <section class="panel" aria-labelledby="mine">
   {% call fkp.panel_head(words.SAVED_COMMENT, id="mine") %}
-  {% if saved_page %}<a class="btn" href="?page={{ saved_page }}#{{ item.reddit_id }}">{{ words.IN_THREAD }}</a>{% endif %}
+  {% if saved_page %}<a class="btn" href="?page={{ saved_page }}#{{ short_id(item) }}">{{ words.IN_THREAD }}</a>{% endif %}
   {% endcall %}
-  <div class="pad stack"><div class="prose">{{ prose(item.body) }}</div>{{ shown(item.reddit_id, "mine-") }}</div>
+  <div class="pad stack"><div class="prose">{{ prose(item.body) }}</div>{{ shown("t1_" ~ short_id(item), "mine-") }}</div>
 </section>
 {% endif %}
 <section class="panel" aria-label="Post">
   <div class="pad stack">
-    {{ facts(post) }}
+    {{ facts(post, "post") }}
     {% if post.selftext %}<div class="prose">{{ prose(post.selftext) }}</div>{% endif %}
     {% if post.url and not post.is_self %}<div class="prose">{{ prose(post.url) }}</div>{% endif %}
-    {{ shown(post.id) }}
+    {{ shown("t3_" ~ post.id) }}
   </div>
 </section>
 <section class="panel" aria-labelledby="talk">
@@ -53,9 +53,9 @@
     {% for _ in range(depth - ns.depth) %}<blockquote class="stack">{% endfor %}
     {% set ns.depth = depth %}
     <article id="{{ comment.id }}">
-      {{ facts(comment) }}
+      {{ facts(comment, "comment") }}
       <div class="prose">{{ prose(comment.body) }}</div>
-      {{ shown(comment.id) }}
+      {{ shown("t1_" ~ comment.id) }}
     </article>
     {% endfor %}
     {% for _ in range(ns.depth) %}</blockquote>{% endfor %}

@@ -75,9 +75,9 @@ def keep(
         if item.item_type == "post":
             post = join(_saved_words(item), post)
             store.mend_text(item, post.get("selftext", ""))
-        elif item.reddit_id in comments:
-            own = join(_saved_words(item), comments[item.reddit_id])
-            comments[item.reddit_id] = own
+        elif (short := store.short_id(item)) in comments:
+            own = join(_saved_words(item), comments[short])
+            comments[short] = own
             store.mend_text(item, own.get("body", ""))
     data = gzip.compress(json.dumps({"post": post, "comments": comments}).encode())
     created = datetime.fromtimestamp(post.get("created_utc", 0), UTC)
@@ -105,7 +105,7 @@ def own_text(item: store.Record) -> str | None:
     if len((item.selftext if post else item.body) or "") != store.CUT:
         return shown
     copy = load(store.thread_id(item) or "") or {"post": {}, "comments": {}}
-    own = copy["post"] if post else copy["comments"].get(item.reddit_id, {})
+    own = copy["post"] if post else copy["comments"].get(store.short_id(item), {})
     whole = own.get("selftext" if post else "body") or ""
     if len(whole) > store.CUT:
         return unescape(whole)
@@ -157,6 +157,9 @@ def rows(tops: list[dict], under: dict[str, list[dict]]) -> Iterator[tuple[int, 
 def top_of(copy: dict, comment_id: str) -> str:
     """The id of the top-level comment that ``comment_id`` sits under."""
     comments = copy["comments"]
-    while (parent := comments[comment_id].get("parent_id", "")[3:]) in comments:
+    # Only t1_ is a comment: the post (t3_) can share a comment's short id.
+    while (
+        parent := comments[comment_id].get("parent_id", "").removeprefix("t1_")
+    ) in comments:
         comment_id = parent
     return comment_id
