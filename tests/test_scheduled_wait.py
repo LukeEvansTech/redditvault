@@ -30,7 +30,7 @@ def scheduled(config, user_for, monkeypatch):
     )
     monkeypatch.setattr(config, "SCHEDULER", True, raising=False)
     monkeypatch.setattr(config, "SYNC_SCHEDULE", "30 5 * * *", raising=False)
-    monkeypatch.setattr(config, "SYNC_TIMEZONE", "Europe/London", raising=False)
+    monkeypatch.setattr(config, "SYNC_TIMEZONE", "Europe/Paris", raising=False)
     app = create_app(config)
     user_for(app)
     with (
@@ -72,10 +72,25 @@ def test_giving_up_is_told_again_once_a_sync_has_worked(scheduled, monkeypatch):
     assert told == ["Problem: the sync failed"] * 2
 
 
-def test_a_failed_sync_is_not_tried_again(scheduled):
+def test_the_wait_is_worked_out_in_the_schedules_zone(scheduled, monkeypatch):
+    """REDDITVAULT_TZ is unset here, so fieldkit's own reading of it would be Europe/London."""
     app, _, job = scheduled
+    zones = []
+    far = dt.datetime.now(dt.UTC) + dt.timedelta(hours=8)
+    monkeypatch.setattr(runs, "LONGEST", 0.1)
+    monkeypatch.setattr(
+        webapp_app.scheduler, "next_time", lambda _e, tz, _n: zones.append(tz) or far
+    )
+    with runs.only(app.state.db):
+        job()
+    assert zones == ["Europe/Paris"]
+
+
+def test_a_failed_sync_is_not_tried_again(scheduled, monkeypatch):
+    app, _, job = scheduled
+    monkeypatch.setattr(runs, "LONGEST", 0.1)  # a retry fails here, not in an hour
     store.update_user(store.find_user().id, token_expires_at=dt.datetime(2020, 1, 1))
     with patch("webapp.sync.refresh_access_token", return_value=False):
-        job()
+        assert job() is not False
     rows = app.state.db.all("SELECT status FROM runs")
     assert [r["status"] for r in rows] == ["failed"]
