@@ -280,6 +280,72 @@ def test_service_still_takes_a_config_mapping(token_user, cfg):
     assert RedditSyncService(token_user, {"REDDIT_USER_AGENT": UA}).cfg.user_agent == UA
 
 
+@pytest.mark.parametrize(
+    "statuses",
+    [
+        [503, 404, 503, 404, 503],
+        [503, 403, 503, 403, 503],
+        [403] * 9 + [503, 403],
+    ],
+)
+def test_mixed_thread_failures_leave_the_next_copy_a_turn(
+    token_user, monkeypatch, statuses
+):
+    service = RedditSyncService(token_user, {"REDDIT_SLEEP": lambda _: None})
+    answers = {str(i): status for i, status in enumerate(statuses)}
+    due = [*answers, "ok"]
+    postponed, refused, copied = [], [], []
+
+    def copy(key):
+        if answers.get(key) == 503:
+            raise reddit.RedditAPIError("unavailable", 503)
+        if key in answers:
+            raise reddit.RedditAPIError("refused", answers[key])
+        copied.append(key)
+
+    monkeypatch.setattr(store, "due_threads", lambda user_id: due)
+    monkeypatch.setattr(store, "postpone_thread", postponed.append)
+    monkeypatch.setattr(store, "refuse_thread", refused.append)
+    monkeypatch.setattr(service, "_copy_thread", copy)
+    assert service.copy_threads() == "unavailable"
+    assert postponed == due
+    assert refused == [key for key, code in answers.items() if code in (403, 404)]
+    assert copied == ["ok"]
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (reddit.RedditAPIError("unavailable", 503), "unavailable"),
+        (OSError(), "A file could not be stored (OSError)"),
+    ],
+)
+def test_a_copy_error_breaks_the_media_refusal_streak(
+    token_user, monkeypatch, error, expected
+):
+    service = RedditSyncService(token_user, {"REDDIT_SLEEP": lambda _: None})
+    blocked = [str(i) for i in range(24)]
+    refused, copied = [], []
+
+    def copy(key):
+        if key == "interrupted":
+            raise error
+        if key == "ok":
+            copied.append(key)
+            return
+        raise reddit.RedditAPIError("refused", 403)
+
+    monkeypatch.setattr(store, "unlisted_threads", lambda: [])
+    due = blocked + ["interrupted", "last", "ok"]
+    monkeypatch.setattr(store, "due_media", lambda: due)
+    monkeypatch.setattr(store, "postpone_media", lambda _: None)
+    monkeypatch.setattr(store, "refuse_media", refused.append)
+    monkeypatch.setattr(service, "_copy_media", copy)
+    assert service.copy_media() == expected
+    assert refused == blocked + ["last"]
+    assert copied == ["ok"]
+
+
 @pytest.mark.parametrize("failure", ["forbidden", "rate-limited", "crash"])
 def test_no_secret_reaches_a_log_or_the_ledger(
     app, reddit_server, token_user, caplog, monkeypatch, failure

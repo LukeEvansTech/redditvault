@@ -199,15 +199,18 @@ class RedditSyncService:
             except RedditAPIError as e:
                 if e.status in (403, 404):
                     refuse(key)
+                    in_a_row = 0
                     # a 404 is an answer about this one; only a 403 may be about the app
                     refused = refused + 1 if e.status == 403 else 0
                 else:
                     error = str(e)
+                    refused = 0
                     in_a_row += 1
             # One odd one must not cost the others.
             except Exception as e:  # pylint: disable=broad-exception-caught
                 log.error("%s %s not copied: %s", noun, key, type(e).__name__)
                 error = f"A {noun} could not be stored ({type(e).__name__})"
+                refused = 0
                 in_a_row += 1
             if refused == enough:  # not these: Reddit is refusing the app
                 return f"Reddit refused {enough} {noun}s in a row"
