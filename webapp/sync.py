@@ -443,10 +443,28 @@ def unsave_user_item(
     if not user:
         return {"error": "User not found", "status": 404}
 
-    # Find the item
+    # Use a real row's numeric key, never an arbitrary URL segment, as the lock
+    # name. The named lock also covers other workers without locking SQLite.
     item = store.get_item(user_id, item_id)
     if not item:
         return {"error": "Item not found", "status": 404}
+    with runs.only(store.get_db(), name=f"saved-{user_id}-{item.id}") as mine:
+        # The row may have changed between looking up the key and taking the lock.
+        current = store.get_item(user_id, item_id)
+        if not current or current.id != item.id:
+            return {"error": "Item not found", "status": 404}
+        if not mine:
+            return {
+                "error": words.SAVE_BUSY,
+                "status": 409,
+                "current": bool(current.archived),
+            }
+        return _change_saved(user, current, seen, save)
+
+
+def _change_saved(user: store.User, item: store.Record, seen: bool, save: bool) -> dict:
+    """Keep the item locked from the state check through Reddit's reply and the write."""
+    user_id, item_id = user.id, item.reddit_id
     archived = bool(item.archived)
     if archived != seen:
         return {"error": words.CHANGED, "status": 409, "current": archived}
@@ -463,8 +481,7 @@ def unsave_user_item(
         sync_service = RedditSyncService(user, runtime.config)
         sync_service.unsave_item(item.reddit_fullname, save)
 
-        # Keep the row: the vault holds what was removed from Reddit. Two unsaves at once both
-        # reach Reddit (unsaving twice is harmless); only one archives. The same for a save.
+        # Keep the row: the vault holds what was removed from Reddit.
         if save:
             store.unarchive_item(user_id, item_id)
         else:

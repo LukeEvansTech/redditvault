@@ -8,12 +8,14 @@ on them."""
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fieldkit import api, runs
-from webapp import store, words
+from webapp import reddit, store, words
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phone"
 SECRETS = (
@@ -320,6 +322,50 @@ def test_unsave(client, vault, reddit_server):
     assert len(reddit_server.to("POST /api/unsave")) == 1
 
 
+def test_page_and_phone_cannot_change_the_same_save_at_once(
+    client, vault, reddit_server, monkeypatch
+):
+    accepted, release = Event(), Event()
+    unsave = reddit.unsave
+
+    def delayed(cfg, token, fullname, patience):
+        unsave(cfg, token, fullname, patience)
+        if fullname == "t3_ex1" and not accepted.is_set():
+            accepted.set()
+            assert release.wait(30)
+
+    monkeypatch.setattr(reddit, "unsave", delayed)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        page = pool.submit(client.post, "/item/ex1/unsave", data={"next": "/"})
+        try:
+            assert accepted.wait(30)
+            for action, seen in (("unsave", False), ("save", True)):
+                response = client.post(
+                    f"/api/v1/items/ex1/{action}", json={"seen": seen}
+                )
+                assert response.status_code == 409
+                assert response.json() == {"error": words.SAVE_BUSY, "current": False}
+            # A different item can still reach Reddit and write to the database.
+            other = client.post("/api/v1/items/ex3/unsave", json={"seen": False})
+            assert other.status_code == 200
+        finally:
+            release.set()
+        assert page.result().status_code == 303
+    assert [q["body"] for q in reddit_server.to("POST /api/unsave")] == [
+        "id=t3_ex1",
+        "id=t3_ex3",
+    ]
+    assert not reddit_server.to("POST /api/save")
+    assert store.get_item(vault.id, "ex1").archived is True
+    assert client.post("/api/v1/items/ex1/save", json={"seen": True}).status_code == 200
+    assert [q["body"] for q in reddit_server.to("POST /api/save")] == ["id=t3_ex1"]
+    assert store.get_item(vault.id, "ex1").archived is False
+    assert [i["id"] for i in client.get("/api/v1/unsaved").json()["items"]] == [
+        "ex3",
+        "ex4",
+    ]
+
+
 def test_recently_unsaved_and_the_way_back(client, vault, reddit_server):
     def listed():
         return [i["id"] for i in client.get("/api/v1/unsaved").json()["items"]]
@@ -351,6 +397,8 @@ def test_save_again_refused_by_reddit_keeps_it_archived(client, vault, reddit_se
     r = client.post("/api/v1/items/ex1/save", json={"seen": True})
     assert r.status_code == 502 and r.json()["error"].startswith("Save failed: ")
     assert store.get_item(vault.id, "ex1").archived is True
+    reddit_server.on("POST /api/save", (200, {}, {}))
+    assert client.post("/api/v1/items/ex1/save", json={"seen": True}).status_code == 200
 
 
 def test_unsave_refused_by_reddit_keeps_the_row(client, vault, reddit_server):
