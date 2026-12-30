@@ -68,7 +68,7 @@ def test_second_trigger_while_running_does_not_overlap(client, app, user):
         resp = client.post("/runs/now")
         assert resp.headers["location"] == "/runs?run=busy"
         assert "A run is already going." in client.get(resp.headers["location"]).text
-        assert sync.scheduled_sync()["error"] == "Sync already in progress"
+        assert sync.scheduled_sync() is False
         assert sync.sync_user_items(user.id)["error"] == "Sync already in progress"
         release.set()
         wait_idle(app)
@@ -334,7 +334,7 @@ def test_catch_up_decision_uses_the_clock():
 
 
 def test_scheduled_sync_skips_when_not_connected(app):
-    assert sync.scheduled_sync() is None
+    assert sync.scheduled_sync() is True
     assert _runs(app) == []
 
 
@@ -343,8 +343,10 @@ def test_scheduled_sync_records_a_scheduled_run(app, user):
     with patch(
         "webapp.sync.reddit.saved_pages", side_effect=lambda *a, **k: iter([empty])
     ):
-        assert sync.scheduled_sync()["status"] == "success"
-    assert [r["trigger"] for r in _runs(app)] == ["schedule"]
+        assert sync.scheduled_sync() is True
+    assert [(r["trigger"], r["status"]) for r in _runs(app)] == [
+        ("schedule", "success")
+    ]
 
 
 def test_a_failed_sync_sends_its_problem_alert(app, user):
