@@ -47,6 +47,11 @@ RECENTLY_UNSAVED = "Recently unsaved"
 NOTHING_UNSAVED = "Nothing unsaved yet. An item you unsave on Reddit is listed here."
 CHANGED = "This item changed since the page was loaded. Nothing was changed."
 SAVE_BUSY = "A change to this item is already in progress. Try again in a moment."
+REDDIT_BUSY = "Reddit is busy. Nothing was changed. Try again in a few minutes."
+NO_ANSWER = (
+    "Reddit did not answer, so it may still have made the change. "
+    "Nothing was changed here. Try again."
+)
 
 COPY = "Saved copy"
 NO_COPY = "No saved copy of this thread yet"

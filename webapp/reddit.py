@@ -8,7 +8,7 @@ holds the text of a lower-level exception, a URL or a token, so it is safe to st
 
 import time
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
@@ -34,6 +34,13 @@ WAIT_CEILING = 300.0
 WAIT_BUDGET = 600.0  # the CronJob's activeDeadlineSeconds
 DEFAULT_WAIT = 60.0  # what the old code waited after a 429 whatever Reddit said
 
+# A person's own tap (Unsave, Save again) is over before the phone stops listening at 20 s, so
+# nothing is sent to Reddit after the person was told it failed. A 429 is waited out only when what
+# Reddit asked for ends inside TAP_WAIT, and no call starts with less than TAP_LEAST left.
+TAP_TIME = 15.0
+TAP_WAIT = 5.0
+TAP_LEAST = 5.0
+
 
 class RedditAPIError(Exception):
     """A call to Reddit failed. The text is safe to store and to show on a page."""
@@ -45,6 +52,14 @@ class RedditAPIError(Exception):
 
 class Unauthorized(RedditAPIError):
     """Reddit answered 401: the access token is no longer good."""
+
+
+class Busy(RedditAPIError):
+    """Gave up on rate limiting, or on time, before Reddit accepted the call."""
+
+
+class NoAnswer(RedditAPIError):
+    """No reply to a call that was sent: Reddit may or may not have acted on it."""
 
 
 @dataclass(frozen=True)
@@ -117,7 +132,7 @@ def _call(
             **kwargs,
         )
     except net.RequestError as e:
-        raise RedditAPIError(f"{what} failed ({type(e).__name__})") from None
+        raise NoAnswer(f"{what} failed ({type(e).__name__})") from None
 
 
 def _json(what: str, resp: net.Response) -> Any:
@@ -197,11 +212,28 @@ def _pace(cfg: Settings, resp: net.Response) -> None:
 
 class Patience:  # pylint: disable=too-few-public-methods
     """How much rate limiting one sync (or one unsave) puts up with: the 429s so far and when
-    it started. Make one per sync and pass it to every call."""
+    it started. Make one per sync and pass it to every call. With ``tap`` a person is waiting:
+    all its calls and waits together end inside ``TAP_TIME``."""
 
-    def __init__(self, cfg: Settings):
+    def __init__(self, cfg: Settings, tap: bool = False):
         self.limited = 0
         self.started = cfg.clock()
+        self.wait_budget = TAP_WAIT if tap else cfg.wait_budget
+        self.ends = self.started + TAP_TIME if tap else None
+
+    def limit(self, cfg: Settings) -> Settings:
+        """The settings for the next call, cut to the time left; ``Busy`` when it is too short
+        to start one."""
+        if self.ends is None:
+            return cfg
+        left = self.ends - cfg.clock()
+        if left < TAP_LEAST:
+            raise Busy("Reddit took too long to answer")
+        return replace(
+            cfg,
+            call_timeout=min(cfg.call_timeout, left),
+            call_deadline=min(cfg.call_deadline, left),
+        )
 
 
 def _wait_for(resp: net.Response) -> float:
@@ -226,7 +258,7 @@ def _api(
     patience = patience or Patience(cfg)
     while True:
         resp = _call(
-            cfg,
+            patience.limit(cfg),
             "Reddit request",
             method,
             f"{cfg.api_base}{path}",
@@ -238,8 +270,11 @@ def _api(
         patience.limited += 1
         wait = min(_wait_for(resp), cfg.wait_ceiling)
         spent = cfg.clock() - patience.started
-        if patience.limited > cfg.max_rate_limited or spent + wait > cfg.wait_budget:
-            raise RedditAPIError(
+        if (
+            patience.limited > cfg.max_rate_limited
+            or spent + wait > patience.wait_budget
+        ):
+            raise Busy(
                 "Reddit is rate limiting requests; gave up after "
                 f"{patience.limited} rate-limited replies",
                 429,
