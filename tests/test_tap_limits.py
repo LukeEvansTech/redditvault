@@ -11,7 +11,11 @@ from webapp import reddit, store, words
 
 PHONE_GIVES_UP = 20
 ACCESS = "POST /api/v1/access_token"
-TOKENS = (200, {}, {"access_token": "new-token", "expires_in": 3600})
+TOKENS: tuple[int, dict[str, str], dict[str, object]] = (
+    200,
+    {},
+    {"access_token": "new-token", "expires_in": 3600},
+)
 FAILED = {"unsave": words.unsave_failed, "save": words.save_failed}
 
 
