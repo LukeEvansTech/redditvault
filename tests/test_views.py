@@ -352,3 +352,76 @@ def test_category_link_keeps_the_archived_toggle(client, saved_item):
     cat = "/category/Self-Hosting%20%26%20Homelab"
     assert f'href="{cat}?archived=1"' in client.get("/search?q=Test&archived=1").text
     assert f'href="{cat}"' in client.get("/search?q=Test").text
+
+
+@pytest.mark.parametrize("page", ["99999999999999999999", "1000000000", "0", "-1", "x"])
+@pytest.mark.parametrize("path", ["/", "/category/Tech"])
+def test_a_page_number_out_of_range_is_refused(client, user, path, page):
+    store.insert_item(**_fields(user, "p0"))
+    resp = client.get(f"{path}?page={page}", headers={"Accept": "text/html"})
+    assert resp.status_code == 400
+    assert "Page must be a whole number from 1" in resp.text
+    # The largest number allowed is only past the end: the last page is shown.
+    last = client.get(f"{path}?page=999999999")
+    assert last.status_code == 200 and "Title p0" in last.text
+
+
+def _titles(html):
+    return re.findall(r">Title (\w+)</a>", html)
+
+
+def test_category_is_in_pages_newest_first_with_every_item_once(client, user):
+    # Pairs of the same second, the one stored first shown first, across both page breaks.
+    for i in range(45):
+        at = datetime(2025, 1, 1 + (i + 1) // 2)
+        store.insert_item(**{**_fields(user, f"p{i:02d}"), "created_utc": at})
+    shown = [client.get(f"/category/Tech?page={n}").text for n in (1, 2, 3)]
+    assert [len(_titles(html)) for html in shown] == [20, 20, 5]
+    newest = sorted(range(45), key=lambda i: (-((i + 1) // 2), i))
+    assert _titles("".join(shown)) == [f"p{i:02d}" for i in newest]
+    for html in shown:  # the heading counts the category, not the page
+        assert "45 of 45 items" in html
+    assert "Showing 21 to 40 of 45 items" in shown[1]
+    assert 'href="/category/Tech?page=1">Previous' in shown[1]
+    assert 'href="/category/Tech?page=3">Next' in shown[1]
+
+
+def test_category_pages_keep_the_filters_and_the_name(client, user):
+    name = "Self-Hosting & Homelab"
+    path = "/category/Self-Hosting%20%26%20Homelab"
+    for i in range(41):
+        fields = _fields(user, f"p{i:02d}", subreddit="python" if i else "rust")
+        fields |= {"category": name, "created_utc": datetime(2025, 1, 1, 0, i)}
+        store.insert_item(**fields)
+        if i % 2:
+            store.set_reviewed(user.id, f"p{i:02d}", False)
+    query = "type=post&amp;status=unreviewed&amp;q=title"
+    html = client.get(f"{path}?type=post&status=unreviewed&q=title").text
+    assert "21 of 41 items" in html
+    assert f'href="{path}?{query}&amp;page=2">Next' in html
+    second = client.get(f"{path}?type=post&status=unreviewed&q=title&page=2").text
+    assert _titles(second) == ["p00"]
+    # The subreddits are the whole category's, whichever page is open.
+    for page in (html, second):
+        assert 'class="chip">r/python<' in page and 'class="chip">r/rust<' in page
+    # The archived link starts again from page 1 and keeps the rest.
+    assert f'href="{path}?{query}&amp;archived=1"' in second
+
+
+def test_category_actions_return_to_their_page_or_the_last_one_left(
+    client, user, reddit_server
+):
+    for i in range(21):
+        store.insert_item(
+            **{**_fields(user, f"p{i}"), "created_utc": datetime(2025, 1, 1 + i)}
+        )
+    second = client.get("/category/Tech?page=2").text
+    assert _titles(second) == ["p0"]
+    assert second.count('name="next" value="/category/Tech?page=2"') == 2
+    back = {"next": "/category/Tech?page=2"}
+    resp = client.post("/item/p0/review", data=back | {"seen": "0"})
+    assert _titles(client.get(resp.headers["location"]).text) == ["p0"]
+    resp = client.post("/item/p0/unsave", data=back)
+    landed = client.get(resp.headers["location"]).text
+    assert _titles(landed) == [f"p{i}" for i in range(20, 0, -1)]
+    assert "Showing 1 to 20 of 20 items" in landed
