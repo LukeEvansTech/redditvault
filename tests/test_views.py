@@ -355,9 +355,11 @@ def test_category_link_keeps_the_archived_toggle(client, saved_item):
 
 
 @pytest.mark.parametrize("page", ["99999999999999999999", "1000000000", "0", "-1", "x"])
-@pytest.mark.parametrize("path", ["/", "/category/Tech"])
+@pytest.mark.parametrize("path", ["/", "/category/Tech", "/unsaved"])
 def test_a_page_number_out_of_range_is_refused(client, user, path, page):
     store.insert_item(**_fields(user, "p0"))
+    if path == "/unsaved":
+        store.archive_item(user.id, "p0")
     resp = client.get(f"{path}?page={page}", headers={"Accept": "text/html"})
     assert resp.status_code == 400
     assert "Page must be a whole number from 1" in resp.text

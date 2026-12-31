@@ -133,11 +133,12 @@ def index(
 
 
 @router.get("/unsaved", response_class=HTMLResponse)
-def unsaved(request: Request, page: int = 1):
+def unsaved(request: Request):
     """Recently unsaved: the archived items, the latest unsaved first, each with the way back."""
     user = store.find_user()
     if user is None:
         return RedirectResponse("/", status_code=302)
+    page = pages.page_number(request)
     found = store.unsaved_page(user.id, page, PER_PAGE)
     pg = pages.pager(page, PER_PAGE, found.total)
     if pg.page != found.page:  # the last item of a page was just saved again
