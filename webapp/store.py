@@ -369,17 +369,6 @@ def get_item(user_id: int, reddit_id: str) -> Record | None:
     )
 
 
-def find_item_by_permalink(user_id: int, fragment: str) -> Record | None:
-    """The first of a user's items whose permalink contains ``fragment``, or None."""
-    return _read(
-        get_db().one(
-            "SELECT * FROM saved_items WHERE user_id = ? AND permalink LIKE ?",
-            user_id,
-            f"%{fragment}%",
-        )
-    )
-
-
 def insert_item(**fields: Any) -> None:
     """Store a new saved item. ``user_id``, ``reddit_id``, ``reddit_fullname``, ``item_type``,
     ``subreddit``, ``permalink`` and ``created_utc`` are required."""

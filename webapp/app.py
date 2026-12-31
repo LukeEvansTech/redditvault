@@ -3,7 +3,7 @@
 
 import asyncio
 import logging
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from dataclasses import replace
 
 from fastapi import FastAPI
@@ -20,16 +20,9 @@ from .store import db_path, item_counts, open_db
 
 
 class VaultApp(FastAPI):
-    """The FastAPI app, plus the Flask habits the scripts outside the web app still have:
-    ``app.config`` and ``with create_app().app_context():`` around a call into ``webapp.sync``.
-    """
+    """The FastAPI app with the settings shared by the web and sync code."""
 
     config: dict
-
-    @contextmanager
-    def app_context(self):
-        """Nothing to push: ``create_app`` already set the settings and the database."""
-        yield self
 
 
 log = logging.getLogger(__name__)
