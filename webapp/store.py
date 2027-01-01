@@ -432,29 +432,6 @@ def touch_item(item: Record, score: int, num_comments: int | None) -> None:
     )
 
 
-def delete_item(item_id: int) -> None:
-    """Remove a saved item row."""
-    get_db().run("DELETE FROM saved_items WHERE id = ?", item_id)
-
-
-def set_state(user_id: int, item_id: str, state: dict) -> Record | None:
-    """Apply the ``reviewed``, ``notes`` and ``archived`` keys present in ``state``.
-    Returns the item as stored afterwards, or None when there is no such item."""
-    item = get_item(user_id, item_id)
-    if item is None:
-        return None
-    sets, values = [], []
-    for name in ("reviewed", "notes", "archived"):
-        if name in state:
-            sets.append(f"{name} = ?")
-            values.append(_flag(state[name]) if name in _BOOLEANS else state[name])
-    if sets:
-        get_db().run(
-            f"UPDATE saved_items SET {', '.join(sets)} WHERE id = ?", *values, item.id
-        )
-    return get_item(user_id, item_id)
-
-
 def set_reviewed(user_id: int, item_id: str, seen: bool) -> bool | None:
     """Flip ``reviewed``, but only away from ``seen``, the value the page or phone showed: one
     conditional UPDATE. True: flipped. False: it had changed meanwhile. None: no such item.

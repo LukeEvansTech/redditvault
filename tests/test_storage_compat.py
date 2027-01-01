@@ -251,20 +251,16 @@ def test_state_updates_are_identical_to_the_old_code_beside_an_unread_key_row(
         type("C", (), {"DATABASE_URI": f"sqlite:///{new_path}", "SECRET_KEY": "x"})
     )
     store.upsert_user("u", "n", None, None, None)
-    store.insert_item(user_id=1, **ITEM)
-    store.set_state(
-        1,
-        "abc123",
-        {"reviewed": True, "notes": "[bucket] summary — ACTION", "archived": False},
-    )
+    store.insert_item(user_id=1, **ITEM, notes="[bucket] summary — ACTION")
+    assert store.set_reviewed(1, "abc123", seen=False) is True
     assert _row_dump(new_path) == _row_dump(old_path)
 
 
-def test_set_state_refuses_what_sqlalchemy_refused(app, saved_item, user):
+def test_insert_refuses_what_sqlalchemy_refused(app, user):
     """The old Boolean column raised on a string; the new code does too, and stores nothing."""
     with pytest.raises(TypeError):
-        store.set_state(user.id, saved_item.reddit_id, {"reviewed": "yes"})
-    assert store.get_item(user.id, saved_item.reddit_id).reviewed is False
+        store.insert_item(user_id=user.id, **ITEM, reviewed="yes")
+    assert store.get_item(user.id, ITEM["reddit_id"]) is None
 
 
 def test_file_from_the_old_code_works_through_the_new(tmp_path):
@@ -294,6 +290,7 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
                     created_utc=datetime(2025, 1, 1 + i, 1, 2, 3, 4 + i),
                     title=f"Post {i}",
                     category="Tech",
+                    notes="n" if i == 1 else None,
                 )
             )
         s.add(old.ApiKey(user_id=1, key_hash=HASH, name="cron"))
@@ -323,7 +320,6 @@ def test_file_from_the_old_code_works_through_the_new(tmp_path):
     assert client.get("/").status_code == 200
     assert client.post("/item/i1/review", data={"seen": "0"}).status_code == 303
     assert store.get_item(1, "i1").reviewed is True
-    store.set_state(1, "i1", {"notes": "n"})
     store.update_user(1, last_sync_at=datetime(2026, 1, 1))
 
     with Session(engine) as s:  # the old code, after the new code wrote

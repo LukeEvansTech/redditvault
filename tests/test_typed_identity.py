@@ -101,7 +101,11 @@ def test_syncs_keep_the_two_apart(app, pair, reddit_server, first):
     assert (held[POST]["title"], held[COMMENT]["body"]) == ("A post", "A comment")
 
     store.archive_item(user.id, COMMENT)
-    store.set_state(user.id, POST, {"reviewed": True, "notes": "mine"})
+    assert store.set_reviewed(user.id, POST, seen=False) is True
+    # Notes from the old app must survive a full sync, even when the short ID is shared.
+    store.get_db().run(
+        "UPDATE saved_items SET notes = ? WHERE reddit_fullname = ?", "mine", POST
+    )
     # Reddit lists them the other way round now, and one of them twice
     again = *in_order(other(first), post(11), comment(21)), post(11)
     assert sync(user, reddit_server, *again) == (0, 0)
