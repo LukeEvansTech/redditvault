@@ -237,24 +237,30 @@ class RedditSyncService:
             store.postpone_thread(thread_id)
             raise stopped
 
-    def unsave_item(self, fullname: str, save: bool = False) -> bool:
+    def unsave_item(
+        self,
+        fullname: str,
+        save: bool = False,
+        patience: reddit.Patience | None = None,
+    ) -> bool:
         """
         Unsave an item on Reddit, or save it again.
 
         Args:
             fullname: Reddit fullname (e.g., t3_abc123 or t1_xyz789)
             save: Save it again instead
+            patience: What is left of the person's wait, when some was already used
 
         Returns:
             True if successful
         """
         # Its own patience: one item's rate-limit waits must not use up the next item's.
-        patience = reddit.Patience(self.cfg)
+        patience = patience or reddit.Patience(self.cfg, tap=True)
         call = reddit.save if save else reddit.unsave
         try:
             call(self.cfg, self._token, fullname, patience)
         except reddit.Unauthorized:
-            if not self._refresh():
+            if not refresh_access_token(self.user, patience.limit(self.cfg)):
                 raise
             call(self.cfg, self._token, fullname, patience)
         return True
@@ -473,13 +479,18 @@ def _change_saved(user: store.User, item: store.Record, seen: bool, save: bool) 
         return {"error": already, "status": 422}
 
     try:
+        # One patience for the refresh and the write: the person waits for both
+        sync_service = RedditSyncService(user, runtime.config)
+        patience = reddit.Patience(sync_service.cfg, tap=True)
+
         # Check if token needs refresh
-        if user.is_token_expired() and not refresh_access_token(user):
+        if user.is_token_expired() and not refresh_access_token(
+            user, patience.limit(sync_service.cfg)
+        ):
             return {"error": "Token refresh failed", "status": 502}
 
         # Unsave on Reddit
-        sync_service = RedditSyncService(user, runtime.config)
-        sync_service.unsave_item(item.reddit_fullname, save)
+        sync_service.unsave_item(item.reddit_fullname, save, patience)
 
         # Keep the row: the vault holds what was removed from Reddit.
         if save:
@@ -488,6 +499,12 @@ def _change_saved(user: store.User, item: store.Record, seen: bool, save: bool) 
             store.archive_item(user_id, item_id)
 
         return {"status": "success"}
+
+    except reddit.Busy:
+        return {"error": words.REDDIT_BUSY, "status": 502}
+
+    except reddit.NoAnswer:
+        return {"error": words.NO_ANSWER, "status": 502}
 
     except RedditAPIError as e:
         return {"error": str(e), "status": 502}

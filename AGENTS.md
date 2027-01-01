@@ -77,6 +77,9 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   refused, the token is gone) sends "Problem: the sync failed" with the run's own error. Both
   go before the run is finished, so a ledger write that fails cannot silence them. The cluster
   reads `redditvault_last_success_timestamp_seconds` from `/metrics` as the net under them.
+- **A tap on Unsave or Save again ends before the phone stops listening at 20 s**: inside
+  `reddit.TAP_TIME`, token refresh included. It waits out only a short 429 and otherwise says
+  Reddit is busy. A sync keeps its own, longer waits.
 - **Unsave changes the person's Reddit account.** The page asks first, in the server's words;
   the phone's swipe does not, so there is a way back: `/api/v1/unsaved` lists what was unsaved,
   the latest first (the times are in the `unsaved` table, as `saved_items` must not change),
