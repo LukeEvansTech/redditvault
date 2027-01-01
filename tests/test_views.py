@@ -53,7 +53,7 @@ def test_index_filters_by_subreddit_and_pages(client, user):
 
 
 def test_archived_rows_are_hidden_until_asked(client, user, saved_item):
-    store.set_state(user.id, saved_item.reddit_id, {"archived": True})
+    assert store.archive_item(user.id, saved_item.reddit_id)
     assert "Test Post Title" not in client.get("/").text
     assert "Test Post Title" not in client.get("/search?q=Test").text
     assert (
@@ -79,10 +79,8 @@ def test_comment_without_a_parent_title_never_prints_none(client, user):
     assert ">Comment</a>" in html
 
 
-def test_notes_are_shown(client, user, saved_item):
-    store.set_state(
-        user.id, saved_item.reddit_id, {"notes": "[bucket] keep this - ACTION"}
-    )
+def test_notes_are_shown(client, user):
+    store.insert_item(**_fields(user, "noted"), notes="[bucket] keep this - ACTION")
     assert "[bucket] keep this - ACTION" in client.get("/").text
 
 
@@ -104,7 +102,7 @@ def test_unknown_category_is_not_found(client, saved_item):
 
 
 def test_category_with_every_item_archived_still_opens(client, user, saved_item):
-    store.set_state(user.id, saved_item.reddit_id, {"archived": True})
+    assert store.archive_item(user.id, saved_item.reddit_id)
     assert client.get("/category/Self-Hosting%20%26%20Homelab").status_code == 200
 
 
@@ -148,7 +146,7 @@ def test_search_paging_keeps_ties_and_returns_to_the_last_live_page(client, user
     assert re.findall(r">Title (tie[0-9]+)</a>", first + second) == [
         f"tie{i:03d}" for i in range(100, -1, -1)
     ]
-    store.set_state(user.id, "tie000", {"archived": True})
+    assert store.archive_item(user.id, "tie000")
     shorter = client.get("/search?q=title+tie&page=2").text
     assert "Showing 1 to 100 of 100" in shorter and "Title tie000" not in shorter
     archived = client.get("/search?q=title+tie&archived=1&page=2").text

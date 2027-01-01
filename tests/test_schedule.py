@@ -204,7 +204,7 @@ def test_the_real_sync_path_writes_no_ledger_row_under_an_open_transaction(
 
 
 def test_sync_never_unarchives_a_row(app, user, saved_item):
-    store.set_state(user.id, "abc123", {"archived": True})
+    assert store.archive_item(user.id, saved_item.reddit_id)
     page = {
         "data": {
             "after": None,
