@@ -73,7 +73,7 @@ class RedditSyncService:
                 item = item_data["data"]
                 self.read += 1
 
-                existing = store.get_item(self.user.id, item["id"])
+                existing = store.get_item(self.user.id, item["name"])
 
                 if existing:
                     if not full_sync:

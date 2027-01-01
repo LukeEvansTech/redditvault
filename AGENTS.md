@@ -86,6 +86,13 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   and `/api/v1/items/<id>/save` saves one on Reddit again, as the "Save again on Reddit" button
   on an archived row of the page does. A row is marked archived only after
   Reddit accepted the unsave, and taken out of the archive only after it accepted the save.
+- **Identify each item by its fullname.** A post and a comment can share the short ID
+  `abc`. Keep the `saved_items` schema unchanged. Each user can have only one row per
+  `reddit_id`, so the first item keeps the short ID as its key and the second uses its
+  fullname (for example, `t1_abc`). A key never changes. Look up items from Reddit by
+  fullname. Keep the row key in links, the phone's `id`, `unsaved` and `fk_archive`.
+  Use `store.short_id` to match IDs in a copied thread. Every item route accepts a
+  fullname. A short ID in an address selects only the row with that key.
 - **Secrets never reach a log, a page, a return value or the repository**: the Reddit client
   secret, the stored tokens and `SECRET_KEY`.
 - **The phone shows what the server says.** Every word is in `webapp/words.py`, and
