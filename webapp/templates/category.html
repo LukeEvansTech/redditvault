@@ -4,7 +4,7 @@
 {% block title %}{{ name }}{% endblock %}
 {% block main %}
 <div id="head">
-{{ fkp.page_head(name, words.category_text(items | length, total), level=1,
+{{ fkp.page_head(name, words.category_text(pg.total, total), level=1,
   crumbs=[("Saved", "/"), (name, "")]) }}
 </div>
 <form class="panel filters" method="get" data-live="head results">
@@ -22,6 +22,7 @@
 
 {% if items %}
 <section class="panel"><ul class="plain">{% for item in items %}{{ entry(item, here, show_archived) }}{% endfor %}</ul></section>
+{{ fkp.pager(pg, path, request.query_params, "items") }}
 {% else %}
 <div class="panel">{{ fkp.empty(text=words.no_results(search, show_archived, (filter_type, filter_status) != ("all", "all")) if search else words.NO_MATCH,
   action=words.ARCHIVED["1"] if search and not show_archived else "",

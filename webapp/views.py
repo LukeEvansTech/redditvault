@@ -91,7 +91,6 @@ templates.env.globals.update(words=words, thread_id=store.thread_id)
 def index(
     request: Request,
     subreddit: str | None = None,
-    page: int = 1,
     archived: int = 0,
     q: str = "",
 ):
@@ -100,6 +99,7 @@ def index(
     user = store.find_user()
     if user is None:
         return render(request, "connect.html", "saved")
+    page = pages.page_number(request)
     show = bool(archived)
     found = store.items_page(user.id, subreddit, page, PER_PAGE, show, text=q)
     pg = pages.pager(page, PER_PAGE, found.total)
@@ -133,11 +133,12 @@ def index(
 
 
 @router.get("/unsaved", response_class=HTMLResponse)
-def unsaved(request: Request, page: int = 1):
+def unsaved(request: Request):
     """Recently unsaved: the archived items, the latest unsaved first, each with the way back."""
     user = store.find_user()
     if user is None:
         return RedirectResponse("/", status_code=302)
+    page = pages.page_number(request)
     found = store.unsaved_page(user.id, page, PER_PAGE)
     pg = pages.pager(page, PER_PAGE, found.total)
     if pg.page != found.page:  # the last item of a page was just saved again
@@ -154,25 +155,34 @@ def category(  # pylint: disable=too-many-arguments,too-many-positional-argument
     q: str = "",
     archived: int = 0,
 ):
-    """One category, all items."""
+    """One category, newest first."""
     q = q.strip()
     user = store.find_user()
     if user is None:
         return RedirectResponse("/", status_code=302)
-    total, items, subreddits = store.category_items(
-        user.id, name, type, status, q, bool(archived)
-    )
+    page = pages.page_number(request)
+
+    def read(offset):
+        return store.category_items(
+            user.id, name, type, status, q, bool(archived), PER_PAGE, offset
+        )
+
+    total, found, items, subreddits = read((page - 1) * PER_PAGE)
     # A category whose every item is archived still exists; a name no item carries does not.
     if not total and name not in {
         c["name"] for c in store.category_counts(user.id, True)
     }:
         raise pages.not_found("Category not found", "Open Saved", "/")
+    pg = pages.pager(page, PER_PAGE, found)
+    if pg.page != page:  # the last item of a page was just archived or reviewed
+        items = read(pg.offset)[2]
     return render(
         request,
         "category.html",
         "saved",
         name=name,
         items=items,
+        pg=pg,
         total=total,
         subreddits=[f"r/{s}" for s in subreddits],
         filter_type=type,

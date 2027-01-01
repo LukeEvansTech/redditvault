@@ -210,23 +210,16 @@ def category(name: str, request: Request) -> dict[str, Any]:
     }
     if name not in known:
         raise api.Problem(404, "No such category.")
-    total, rows, subs = store.category_items(
-        user.id, name, kind, status, text, archived
+    first = (page - 1) * api.PER_PAGE
+    total, found, rows, subs = store.category_items(
+        user.id, name, kind, status, text, archived, api.PER_PAGE, first
     )
-    # shortcut: the category query reads every match and the page is cut here; fine for one
-    # person's saves, give category_items a LIMIT if a category grows past a few thousand.
-    first, end = (page - 1) * api.PER_PAGE, page * api.PER_PAGE
-    out = api.paged(
-        [card(i) for i in rows[first:end]],
-        page,
-        len(rows),
-        api.PER_PAGE,
-    )
+    out = api.paged([card(i) for i in rows], page, found, api.PER_PAGE)
     out["name"] = name
-    out["count_text"] = words.category_text(len(rows), total)
+    out["count_text"] = words.category_text(found, total)
     filtered = (kind, status) != ("all", "all")
     empty = words.no_results(text, archived, filtered) if text else words.NO_MATCH
-    out["empty_text"] = None if rows else empty
+    out["empty_text"] = None if found else empty
     out["subreddits"] = [{"value": s, "label": f"r/{s}"} for s in subs]
     return out
 

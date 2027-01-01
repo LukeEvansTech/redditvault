@@ -586,22 +586,38 @@ def category_items(  # pylint: disable=too-many-arguments,too-many-positional-ar
     item_type: str,
     status: str,
     text: str,
-    archived: bool = False,
-) -> tuple[int, list[Record], list[str]]:
-    """Everything in a category: (total ignoring filters, filtered items, its subreddits)."""
-    db = get_db()
-    base, args = "user_id = ? AND category = ?" + _live(archived), [user_id, name]
-    extra = _kind_status(item_type, status)
-    where, found = base + extra[0], args + extra[1]
+    archived: bool,
+    limit: int,
+    offset: int,
+) -> tuple[int, int, list[Record], list[str]]:
+    """Some of a category, newest first: (total ignoring filters, how many the filters let
+    through, those from ``offset``, the whole category's subreddits)."""
+    where = "user_id = ? AND category = ?" + _live(archived)
+    args: list[Any] = [user_id, name]
+    subs = get_db().all(
+        f"SELECT subreddit, count(*) AS n FROM saved_items WHERE {where} GROUP BY subreddit",
+        *args,
+    )
+    more, more_args = _kind_status(item_type, status)
+    where += more
+    args += more_args
     if text:
         where += f" AND {_SEARCH}"
-        found.append(text)
-    total = db.one(f"SELECT count(*) AS n FROM saved_items WHERE {base}", *args)["n"]
-    rows = db.all(
-        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC", *found
+        args.append(text)
+    found = get_db().one(f"SELECT count(*) AS n FROM saved_items WHERE {where}", *args)
+    # The id settles items of the same second, or one could be on two pages and another on none.
+    rows = get_db().all(
+        f"SELECT * FROM saved_items WHERE {where} ORDER BY created_utc DESC, id LIMIT ? OFFSET ?",
+        *args,
+        limit,
+        offset,
     )
-    subs = db.all(f"SELECT DISTINCT subreddit FROM saved_items WHERE {base}", *args)
-    return total, [_read(r) for r in rows], sorted(r["subreddit"] for r in subs)
+    return (
+        sum(r["n"] for r in subs),
+        found["n"],
+        [_read(r) for r in rows],
+        sorted(r["subreddit"] for r in subs),
+    )
 
 
 def search_items(  # pylint: disable=too-many-arguments,too-many-positional-arguments
