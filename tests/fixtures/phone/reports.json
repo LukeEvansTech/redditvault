@@ -4,13 +4,13 @@
     {
       "kind": "stats",
       "title": "The vault now",
-      "note": "An unsaved item stays here, archived. It counts in Unsaved so far and in the copies, and nowhere else on this page.",
+      "note": "An item unsaved from this app stays here, archived. It counts in Unsaved so far and in the copies, and nowhere else on this page. One unsaved on Reddit itself still counts as saved.",
       "empty": "Nothing is saved yet.",
       "items": [
         {
           "label": "Saved",
           "value": "6",
-          "note": "on Reddit now"
+          "note": "not archived"
         },
         {
           "label": "Reviewed",
@@ -120,7 +120,7 @@
     {
       "kind": "stats",
       "title": "How well the vault is kept",
-      "note": "The whole thread around each item, unsaved ones included. A comment not given is one Reddit listed but would not send, usually a removed one.",
+      "note": "The whole thread around each item, unsaved ones included. A missing comment is one Reddit listed that the copy does not have.",
       "empty": "No thread to copy yet.",
       "items": [
         {
@@ -142,7 +142,7 @@
         {
           "label": "Comments held",
           "value": "1,245",
-          "note": "31 not given"
+          "note": "31 missing"
         }
       ]
     }

@@ -81,7 +81,7 @@ def bars(section):
 
 def test_the_vault_now(sections):
     assert tiles(sections["The vault now"]) == [
-        ("Saved", "6", "on Reddit now"),
+        ("Saved", "6", "not archived"),
         ("Reviewed", "3", "50% of saved"),
         ("Still to review", "3", "50% of saved"),
         ("Unsaved so far", "1", "archived here"),
@@ -95,6 +95,14 @@ def test_the_backlog_by_category(sections):
         (COOKING, 1, "1 of 2 (50%)"),
     ]
     assert "1 category has nothing left to review." in section["note"]
+
+
+def test_no_category_is_not_the_category_uncategorized(app, user):
+    """Its filters match the name alone, so an item with none is not one of its items."""
+    insert(user.id, ("ex1", "post", "examplelinks", None, 2026, False, False))
+    insert(user.id, ("ex2", "post", "examplelinks", "Uncategorized", 2026, True, False))
+    section = built(app)["Still to review by category"]
+    assert bars(section) == [("No category", 1, "1 of 1 (100%)")]
 
 
 def test_a_finished_backlog_is_not_an_empty_vault(app, vault):
@@ -151,7 +159,7 @@ def test_how_well_the_vault_is_kept(sections):
         ("Threads copied", "3", "of 6"),
         ("Waiting", "2", "to be copied"),
         ("Refused", "1", "by Reddit"),
-        ("Comments held", "1,245", "31 not given"),
+        ("Comments held", "1,245", "31 missing"),
     ]
 
 

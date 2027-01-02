@@ -31,7 +31,7 @@ def now(live: list[Any], archived: int) -> dict[str, Any]:
     """What is saved, how much of it is reviewed, and what was unsaved and kept here."""
     total, done = len(live), sum(r["reviewed"] for r in live)
     tiles = [
-        ("Saved", total, "on Reddit now"),
+        ("Saved", total, "not archived"),
         ("Reviewed", done, f"{percent(done, total)} of saved" if total else ""),
         (
             "Still to review",
@@ -43,8 +43,9 @@ def now(live: list[Any], archived: int) -> dict[str, Any]:
     return fk.stats(
         "The vault now",
         tiles if total or archived else [],
-        note="An unsaved item stays here, archived. It counts in Unsaved so far and in the"
-        " copies, and nowhere else on this page.",
+        note="An item unsaved from this app stays here, archived. It counts in Unsaved so far and"
+        " in the copies, and nowhere else on this page. One unsaved on Reddit itself still"
+        " counts as saved.",
         empty=NOTHING,
     )
 
@@ -136,14 +137,14 @@ def copies(con: sqlite3.Connection, items: list[Any]) -> dict[str, Any]:
         (
             "Comments held",
             sum(r["comments"] or 0 for r in held),
-            f"{missing:,} not given" if missing else "",
+            f"{missing:,} missing" if missing else "",
         ),
     ]
     return fk.stats(
         "How well the vault is kept",
         tiles if wanted else [],
-        note="The whole thread around each item, unsaved ones included. A comment not given is"
-        " one Reddit listed but would not send, usually a removed one.",
+        note="The whole thread around each item, unsaved ones included. A missing comment is"
+        " one Reddit listed that the copy does not have.",
         empty="No thread to copy yet.",
     )
 
@@ -153,7 +154,7 @@ def build(con: sqlite3.Connection) -> list[dict[str, Any]]:
     user = store.find_user()
     items = con.execute(
         "SELECT item_type, reddit_id, permalink, subreddit, substr(created_utc, 1, 4) AS year,"
-        " coalesce(category, 'Uncategorized') AS category, coalesce(reviewed, 0) AS reviewed,"
+        " coalesce(category, 'No category') AS category, coalesce(reviewed, 0) AS reviewed,"
         " coalesce(archived, 0) AS archived FROM saved_items WHERE user_id = ?",
         (user.id if user else None,),
     ).fetchall()
