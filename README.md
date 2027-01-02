@@ -11,6 +11,8 @@ light and dark.
   **Sync now**; the page shows when a sync is running, and **Runs** lists every sync
 - **Smart Categories** - Items grouped by topic (Self-Hosting, AI, Gaming, etc.)
 - **Track Progress** - Mark items as reviewed
+- **Reports** - What is left to review, where saves come from, how old they are and how
+  much of them is copied
 - **Search** - Find anything across all your saves
 - **Shared design** - The same look as the other apps, with no CDN
 

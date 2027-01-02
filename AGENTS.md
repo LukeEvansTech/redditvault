@@ -5,7 +5,8 @@ person in), syncs saved items into SQLite, and serves pages on the shared
 fieldkit design for browsing, searching and marking items reviewed; Unsave marks
 a row archived and archived rows are hidden unless asked. There are no API keys.
 `webapp/phone.py` answers JSON for a phone app under `/api/v1` with the pages'
-queries and writes; every word either shows lives in `webapp/words.py`, and
+queries and writes; every word either shows lives in `webapp/words.py` (a report's are beside
+its figures in `webapp/reports.py`), and
 `tests/fixtures/phone/*.json` are its exact answers (`RECORD_PHONE=1` rewrites
 them).
 
@@ -24,7 +25,9 @@ and the phone, as fieldkit's `APP.md` allows an app that differs.
   `python -m webapp push-forget DEVICE` removes one phone), `store.py` (SQLite through fieldkit.db),
   `threads.py` (the copies of whole threads: joining a newer to an older, and the rows of
   `/item/<id>/copy`), `media.py` (the pictures and videos in those copies: which there are, and
-  fetching each into `media/` beside the database), `categories.py`, `config.py`.
+  fetching each into `media/` beside the database), `reports.py` (the
+  figures of `/reports` and `/api/v1/reports`; no day of saving or reviewing is recorded, so it
+  shows no pace of either), `categories.py`, `config.py`.
 - `Dockerfile`, `docker-compose.yml` — container build/run for the webapp.
 
 ## Commands
@@ -95,7 +98,8 @@ The family's rules are in fieldkit's `APP.md`; these are the ones this app can b
   fullname. A short ID in an address selects only the row with that key.
 - **Secrets never reach a log, a page, a return value or the repository**: the Reddit client
   secret, the stored tokens and `SECRET_KEY`.
-- **The phone shows what the server says.** Every word is in `webapp/words.py`, and
+- **The phone shows what the server says.** Every word is in `webapp/words.py`, or for Reports
+  in the sections `webapp/reports.py` sends to both, and
   `tests/fixtures/phone/` holds each answer, kept equal to its route by a test.
 
 ## Where it differs from `APP.md`, on purpose
