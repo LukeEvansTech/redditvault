@@ -1,0 +1,25 @@
+---
+name: Security Scans
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Weekly as well, so new scanner rules and advisories reach code that has not changed.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+# Top-level: read-only by default.
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    # The shared workflow's jobs declare security-events: write, so the caller has to grant it.
+    permissions:
+      contents: read
+      security-events: write
+    uses: LukeEvansTech/shared-workflows/.github/workflows/security-scans.yml@7cff7f10a7374912ddfc5019a77cc7dc9f2392df # v1
+    with:
+      checkov-frameworks: github_actions,dockerfile
