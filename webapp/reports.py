@@ -19,7 +19,7 @@ NOTHING = "Nothing is saved yet."
 
 def percent(part: int, whole: int) -> str:
     """A whole percent, for a whole that is not nought."""
-    return f"{round(part / whole * 100)}%"
+    return f"{round(part * 100 / whole)}%"
 
 
 def ranked(n: Counter[str]) -> list[tuple[str, int]]:

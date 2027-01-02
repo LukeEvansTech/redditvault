@@ -88,6 +88,10 @@ def test_the_vault_now(sections):
     ]
 
 
+def test_a_share_and_the_rest_make_a_hundred():
+    assert (reports.percent(17, 40), reports.percent(23, 40)) == ("42%", "58%")
+
+
 def test_the_backlog_by_category(sections):
     section = sections["Still to review by category"]
     assert bars(section) == [
