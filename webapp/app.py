@@ -9,11 +9,12 @@ from dataclasses import replace
 from fastapi import FastAPI
 from fieldkit import api, design, guard, metrics, pages
 from fieldkit import reddit as reddit_links
+from fieldkit import reports as fk_reports
 from fieldkit import runs, scheduler
 from fieldkit.config import Common
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, phone, runtime, store, sync, views, words
+from . import auth, phone, reports, runtime, store, sync, views, words
 from .config import Config
 from .ledger import open_ledger
 from .store import db_path, item_counts, open_db
@@ -128,6 +129,18 @@ def create_app(config_class=Config) -> VaultApp:
         db=runtime.db,
         context=lambda request: {
             "nav": "notifications",
+            "notices": views.notices(request),
+            "version": common.version,
+        },
+    )
+    # Figures about the vault, and the same sections for the phone.
+    fk_reports.mount(
+        app,
+        views.templates,
+        build=reports.build,
+        db=runtime.db,
+        context=lambda request: {
+            "nav": "reports",
             "notices": views.notices(request),
             "version": common.version,
         },

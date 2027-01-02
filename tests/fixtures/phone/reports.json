@@ -1,0 +1,150 @@
+{
+  "generated": "2026-01-05T06:00:00Z",
+  "sections": [
+    {
+      "kind": "stats",
+      "title": "The vault now",
+      "note": "An item unsaved from this app stays here, archived. It counts in Unsaved so far and in the copies, and nowhere else on this page. One unsaved on Reddit itself still counts as saved.",
+      "empty": "Nothing is saved yet.",
+      "items": [
+        {
+          "label": "Saved",
+          "value": "6",
+          "note": "not archived"
+        },
+        {
+          "label": "Reviewed",
+          "value": "3",
+          "note": "50% of saved"
+        },
+        {
+          "label": "Still to review",
+          "value": "3",
+          "note": "50% of saved"
+        },
+        {
+          "label": "Unsaved so far",
+          "value": "1",
+          "note": "archived here"
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Still to review by category",
+      "note": "Items not reviewed, of all that is saved in the category. 1 category has nothing left to review.",
+      "empty": "Everything saved is reviewed.",
+      "rows": [
+        {
+          "label": "Self-Hosting & Homelab",
+          "value": 2,
+          "text": "2 of 3 (67%)",
+          "share": 1.0
+        },
+        {
+          "label": "Food & Cooking",
+          "value": 1,
+          "text": "1 of 2 (50%)",
+          "share": 0.5
+        }
+      ]
+    },
+    {
+      "kind": "stats",
+      "title": "Posts and comments",
+      "empty": "Nothing is saved yet.",
+      "items": [
+        {
+          "label": "Posts",
+          "value": "4",
+          "note": "2 to review"
+        },
+        {
+          "label": "Comments",
+          "value": "2",
+          "note": "1 to review"
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Where my saves come from",
+      "empty": "Nothing is saved yet.",
+      "rows": [
+        {
+          "label": "r/examplehomelab",
+          "value": 3,
+          "text": "3",
+          "share": 1.0
+        },
+        {
+          "label": "r/examplerecipes",
+          "value": 2,
+          "text": "2",
+          "share": 0.6667
+        },
+        {
+          "label": "r/examplelinks",
+          "value": 1,
+          "text": "1",
+          "share": 0.3333
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "How old my saves are",
+      "note": "By the year the post or comment was written on Reddit. The day it was saved is not recorded.",
+      "empty": "Nothing is saved yet.",
+      "rows": [
+        {
+          "label": "2026",
+          "value": 3,
+          "text": "3",
+          "share": 1.0
+        },
+        {
+          "label": "2024",
+          "value": 2,
+          "text": "2",
+          "share": 0.6667
+        },
+        {
+          "label": "2019",
+          "value": 1,
+          "text": "1",
+          "share": 0.3333
+        }
+      ]
+    },
+    {
+      "kind": "stats",
+      "title": "How well the vault is kept",
+      "note": "The whole thread around each item, unsaved ones included. A gap is a comment, or a run of replies, that Reddit listed and the copy does not have.",
+      "empty": "No thread to copy yet.",
+      "items": [
+        {
+          "label": "Threads copied",
+          "value": "3",
+          "note": "of 6"
+        },
+        {
+          "label": "Waiting",
+          "value": "2",
+          "note": "to be copied"
+        },
+        {
+          "label": "Refused",
+          "value": "1",
+          "note": "by Reddit",
+          "tone": "warn"
+        },
+        {
+          "label": "Comments held",
+          "value": "1,245",
+          "note": "31 gaps"
+        }
+      ]
+    }
+  ]
+}

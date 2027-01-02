@@ -80,6 +80,7 @@ pages.register(
     "redditvault",
     [
         ("saved", "Saved", "/"),
+        ("reports", "Reports", "/reports"),
         ("runs", "Runs", "/runs"),
         ("notifications", "Notifications", "/notifications"),
     ],
