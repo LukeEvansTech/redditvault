@@ -1,0 +1,6 @@
+---
+# One finding a line, each with why and an expiry: past it, the scan reports the finding again.
+vulnerabilities:
+  - id: CVE-2026-137940
+    statement: Needs integer division or modulo in ImageMath, which this app does not use. Remove with Pillow 13.1.0.
+    expired_at: 2027-02-20
