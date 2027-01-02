@@ -159,7 +159,7 @@ def test_how_well_the_vault_is_kept(sections):
         ("Threads copied", "3", "of 6"),
         ("Waiting", "2", "to be copied"),
         ("Refused", "1", "by Reddit"),
-        ("Comments held", "1,245", "31 missing"),
+        ("Comments held", "1,245", "31 gaps"),
     ]
 
 

@@ -120,7 +120,7 @@
     {
       "kind": "stats",
       "title": "How well the vault is kept",
-      "note": "The whole thread around each item, unsaved ones included. A missing comment is one Reddit listed that the copy does not have.",
+      "note": "The whole thread around each item, unsaved ones included. A gap is a comment, or a run of replies, that Reddit listed and the copy does not have.",
       "empty": "No thread to copy yet.",
       "items": [
         {
@@ -142,7 +142,7 @@
         {
           "label": "Comments held",
           "value": "1,245",
-          "note": "31 missing"
+          "note": "31 gaps"
         }
       ]
     }

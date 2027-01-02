@@ -137,26 +137,26 @@ def copies(con: sqlite3.Connection, items: list[Any]) -> dict[str, Any]:
         (
             "Comments held",
             sum(r["comments"] or 0 for r in held),
-            f"{missing:,} missing" if missing else "",
+            count(missing, "gap", sep=True) if missing else "",
         ),
     ]
     return fk.stats(
         "How well the vault is kept",
         tiles if wanted else [],
-        note="The whole thread around each item, unsaved ones included. A missing comment is"
-        " one Reddit listed that the copy does not have.",
+        note="The whole thread around each item, unsaved ones included. A gap is a comment, or"
+        " a run of replies, that Reddit listed and the copy does not have.",
         empty="No thread to copy yet.",
     )
 
 
 def build(con: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every section for the vault's account, from one reading of its items."""
-    user = store.find_user()
     items = con.execute(
         "SELECT item_type, reddit_id, permalink, subreddit, substr(created_utc, 1, 4) AS year,"
         " coalesce(category, 'No category') AS category, coalesce(reviewed, 0) AS reviewed,"
-        " coalesce(archived, 0) AS archived FROM saved_items WHERE user_id = ?",
-        (user.id if user else None,),
+        " coalesce(archived, 0) AS archived FROM saved_items"
+        # the account every page shows: store.find_user, read from the same moment
+        " WHERE user_id = (SELECT id FROM users ORDER BY id LIMIT 1)"
     ).fetchall()
     live = [i for i in items if not i["archived"]]
     return [
